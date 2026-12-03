@@ -1,3 +1,7 @@
+---
+status: accepted
+---
+
 # The host's own AI agent, not an AI built into the producer
 
 The producer has no AI of its own. The host connects their own agent (Claude Code, Codex or T3 Code) over MCP, as the Prompter's "Wait for MCP" does: the agent waits on the relay for the next cue and answers with suggestions. Lex chose this order on 2026-11-09: the host's own agent first; a paid mode, with an API key and a spending cap of about 5 euros per stream, comes later and must fit the same design.
