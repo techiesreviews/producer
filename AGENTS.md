@@ -13,6 +13,7 @@ A live host's private "producer" screen: a static page plus one Cloudflare Worke
 - Orbit board: follow the card standard (`orbit-card-standard.md` in the fleet repo) when you create or change a card. Only lead models write to the board.
 - Design: the kit's house style (`docs/house-style.md` in the folder `scripts/agents/kit --home` prints). Anything a person sees shows its state on the control itself: no toasts, no explainers.
 - Public status and plans stay plain English in `docs/wayfinder/producer/`.
+- The producer's words are in `GLOSSARY.md` and its hard-to-reverse decisions in `docs/adr/`: use those words, and read the decisions before changing what they cover.
 
 Kitchen rulebook: `scripts/agents/kit rulebook` (stations, who decides, builder and reviewer pins).
 Agent commands: `scripts/agents/kit --help`; `scripts/agents/kit <command> --help` for one.
