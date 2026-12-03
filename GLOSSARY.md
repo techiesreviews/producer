@@ -23,7 +23,7 @@ _Avoid_: Audience member, chatter
 ## The show
 
 **Show**:
-One live stream or podcast episode, from setup to end report.
+One live stream or podcast recording, from setup to end report.
 _Avoid_: Session, episode, event
 
 **Show type**:
@@ -120,10 +120,11 @@ _Avoid_: Recording light, mic status
 
 **Studio tab**:
 The browser tab of the host's streaming studio, shared with its sound so the producer hears the guest's voice apart from the host's microphone. Setup calls it "Share the studio tab with sound".
-_Avoid_: Guest tab, shared tab, tab audio
+The listening sign calls it "guest tab" for short.
+_Avoid_: Shared tab, tab audio
 
 **Transcript**:
-The words heard so far, each line labelled host or guest. The host sees it live as "What was heard".
+The words heard during the show, each line labelled host or guest. The host sees it in the end report as "What was heard".
 _Avoid_: Captions, subtitles
 
 **Speech model**:
@@ -135,14 +136,14 @@ The browser maker's own speech service, a second way of turning speech into text
 _Avoid_: Cloud speech, online mode, web speech
 
 **Cue**:
-One moment the producer hands the agent what was heard since the last one and asks for a suggestion: at a pause in the talk, on Suggest now, or at End & report.
+One moment the producer hands the agent what was heard since the last one: at a pause in the talk or on Suggest now it asks for a suggestion, and at End & report it asks for the end report.
 _Avoid_: Trigger, ping, request
 
 ## The agent
 
 **Agent**:
-The host's own AI assistant (Claude Code, Codex or T3 Code) that reads the cues and sends back suggestions. The producer has no AI of its own.
-_Avoid_: Bot, AI, model, assistant
+The host's own AI agent (Claude Code, Codex or T3 Code) that reads the cues and sends back suggestions. The producer has no AI of its own.
+_Avoid_: Bot, model, "the AI"
 
 **Connect with MCP**:
 The recommended way to connect an agent: the host pastes one line into the agent and it connects directly.
@@ -205,5 +206,5 @@ A short-lived web address that runs the producer from the host's own computer fo
 _Avoid_: Tunnel, preview link
 
 **Test address**:
-preview-producer.techies.tools, where changes are tried before they reach the live address, producer.techies.tools.
+preview-producer.techies.tools, the planned address for trying changes before they reach producer.techies.tools.
 _Avoid_: Staging, dev site
