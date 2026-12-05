@@ -42,7 +42,7 @@ Each entry:
 ### F-setup-02 "AI agent": connect Claude Code with the paste message
 - Try: In the AI agent step press Copy connect message, paste the message into Claude Code; watch the button; press Test; press the connected button to disconnect.
 - Good: As the mock-up: Claude Code picked, its Copy connect message carries a small "slower" label and Connect with MCP beside it a small "recommended" label; the button reads Waiting for Claude Code (breathing dot), then Claude Code connected (green) with Test beside it; Test reads Testing, then "Test ✓ · 4.2 s" with the sample answer in its tooltip, and the AI agent step turns green; a press on the connected button disconnects. No explainer text.
-- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/ui/tooltip.mjs`
+- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/connect-copy.mjs`, `src/ui/tooltip.mjs`
 - Phone: yes
 - Spec: `test/browser/page.mjs`
 - Steps: none yet (no kit shots command)
@@ -90,7 +90,7 @@ Each entry:
 ### F-setup-06 "AI agent": Codex, T3 Code and Connect with MCP
 - Try: In the AI agent step hover, tap or Tab to Codex, T3 Code and API key and read their notes; pick Codex and read the notes on its buttons; with Claude Code or Codex picked press Connect with MCP and watch the button; press Test; hover or tap the connected button; try to pick another agent while connected, and while it only waits; press the connected button to disconnect. Pick T3 Code and press its switched-off Connect with MCP.
 - Good: Claude Code carries no note; Codex's tooltip is "Codex blocks the network in safe mode: allow network or use the MCP line" and its Copy connect message carries a small "slower" label; Connect with MCP carries a small "recommended" label for Claude Code and for Codex; T3 Code carries the label "slower" on its chip (not repeated on its button) with a tooltip that says it cannot take a private MCP line, and its Connect with MCP is switched off with that reason; the API key stays off ("Comes later"). Connect with MCP looks like the message button (waiting with the breathing dot, then connected in green, a press disconnects) and its tooltip says the entry stays in the agent's settings until the host removes it, with the command. While an agent is connected the other agents are switched off with a reason and the way not used steps aside; while the page only waits, picking another agent or pressing the other way gives the wait up. No explainer text; every note is a tooltip.
-- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-ways.mjs`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/ui/tooltip.mjs`
+- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-ways.mjs`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/connect-copy.mjs`, `src/ui/tooltip.mjs`
 - Phone: yes
 - Spec: `test/browser/page.mjs`
 - Steps: none yet (no kit shots command)
@@ -98,7 +98,7 @@ Each entry:
 ### F-setup-14 "Show questions on my Prompter too": one click sets up the Prompter
 - Try: In the AI agent step leave "Show questions on my Prompter too" on (it is on by default) and press Copy connect message or Connect with MCP; a new Prompter tab opens; paste into your agent and let it connect to both; hover or tap the switch and the connected button; press the connected button to disconnect. Turn the switch off and connect again: no Prompter tab opens.
 - Good: The same click that copies also opens the Prompter, already linked: the host never copies a second message or a token. The switch shows its state on itself, with no status text: a breathing dot while the Prompter opens and waits for the agent, a steady green dot once the agent is linked there, and its tooltip says each in words. The connected button reads "Connected: Producer + Prompter" and one press disconnects both. Closing the Prompter tab takes "+ Prompter" and the green dot away within a second, and the switch's tooltip says the Prompter tab disconnected. Two quick presses copy one message with both connections and open one tab. While waiting or connected the switch is locked and its tooltip ends "Disconnect first to change it."; the connected button's tooltip adds "Your Prompter disconnects too." The tab opens only once the copy worked. When the browser blocks the new tab, or the copy failed and the text shows to copy by hand, the switch becomes a button reading "Open my Prompter" and a press opens it (with the same token: no second one). When the Prompter cannot be reached or takes more than 3 seconds, the tooltip says the questions show here only, the line or message goes without it, and the Producer works as before. The switch wraps on a narrow phone, never widens the page.
-- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/prompter-link.mjs`, `src/agent-ways.mjs`, `src/agent-message.mjs`
+- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/prompter-link.mjs`, `src/connect-copy.mjs`, `src/agent-ways.mjs`, `src/agent-message.mjs`
 - Phone: yes
 - Spec: `test/browser/page.mjs`
 - Steps: none yet (no kit shots command)
