@@ -18,6 +18,7 @@ import { createShowPlan } from "./showplan.mjs";
 import { createPrompterLink, PROMPTER_ORIGIN } from "./prompter-link.mjs";
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent } from "./showphase.mjs";
+import { createConnectCopy } from "./connect-copy.mjs";
 
 const tooltip = installTooltip();
 const $ = (id) => document.getElementById(id);
@@ -82,8 +83,20 @@ const PROMPTER_SW = "Show questions on my Prompter too";
 // The switch's own on/off (TOOLS-464): kept here, because while the tab waits for a click (blocked or held) the control
 // is a plain "Open my Prompter" button with no checked state.
 let prompterOn = prompterSw.getAttribute("aria-checked") === "true";
-/** The connect click whose copy may still land: a newer click, or the connection ending, moves it on (copyWay). */
-let copyRound = 0;
+// The connect copy (connect-copy.mjs): the clipboard write starts inside the click and only the newest click copies.
+// A write that fails shows the text, selected, in the message box to copy by hand.
+const copier = createConnectCopy({
+  clipboard: () => navigator.clipboard,
+  item: () => (typeof ClipboardItem === "function" ? ClipboardItem : null),
+  byHand: (text) => {
+    copyFailed = true;
+    messageBox.value = text;
+    messageBox.hidden = false;
+    renderAgent(agent.view());
+    messageBox.focus();
+    messageBox.select();
+  },
+});
 const dot = (kind) => Object.assign(document.createElement("span"), { className: `dot dot--${kind}` });
 const tag = (text) => Object.assign(document.createElement("span"), { className: "tag", textContent: text });
 const offMark = () => {
@@ -235,7 +248,7 @@ const agent = createAgentLink({
     socket: (protocols) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols),
   },
   // A connection that ends (Disconnect, a failed token, another pick) ends the Prompter's half too: its tab is told.
-  onChange: (view) => { if (view.state === "off") copyRound += 1; if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); renderCard(); renderEnding(view.state); },
+  onChange: (view) => { if (view.state === "off") copier.cancel(); if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); renderCard(); renderEnding(view.state); },
   show: agentShow,
   load: loadFromAgent,
   report: reportFromAgent,
@@ -256,14 +269,12 @@ agentSeg.addEventListener("click", () => {
 });
 renderAgent(agent.view());
 
-// The clipboard write starts inside the click (Safari asks for that); the text follows once the token is in. Without a
-// clipboard the text shows, selected, to copy by hand. With the Prompter switch on, its token is fetched alongside
-// (the line or message works without it when the Prompter cannot be reached or is slow: PROMPTER_TOKEN_MS), and its
-// tab opens once the copy is done: opening it earlier would take the focus the clipboard write needs. When the copy
-// failed, the message box holds the text to copy by hand, so the tab waits for a click on the switch; a press that
-// then copies takes that box away again. Only the newest
-// click copies and opens: an older one still on its way, or one whose connection ended meanwhile (Disconnect, another
-// pick), leaves the clipboard, the message box and the tabs alone.
+// With the Prompter switch on, its token is fetched alongside (the line or message works without it when the Prompter
+// cannot be reached or is slow: PROMPTER_TOKEN_MS), and its tab opens once the copy is done: opening it earlier would
+// take the focus the clipboard write needs. When the copy failed, the message box holds the text to copy by hand, so
+// the tab waits for a click on the switch; a press that then copies takes that box away again. Only the newest click
+// copies and opens: an older one still on its way, or one whose connection ended meanwhile (Disconnect, another pick),
+// leaves the clipboard, the message box and the tabs alone.
 async function copyWay(kind) {
   way = kind;
   const key = agentKey();
@@ -272,43 +283,14 @@ async function copyWay(kind) {
     const linked = ptoken ? { origin: PROMPTER_ORIGIN, token: ptoken } : null;
     return kind === "mcp" ? mcpLine({ agent: key, origin: location.origin, token, prompter: linked }) : connectMessage({ origin: location.origin, token, agent: key, prompter: linked });
   };
-  // The connection starts before this click takes its round: letting an expired token go there ends the old
-  // connection, and that must not cancel this click's own copy.
+  // The connection starts before this click's copy: letting an expired token go there ends the old connection, and
+  // that must not cancel this click's own copy.
   const tokens = Promise.all([agent.connect(), withPrompter ? prompter.prepare() : null]);
-  const round = ++copyRound;
-  const text = tokens.then(([r, ptoken]) => (r && round === copyRound ? make(r.token, ptoken) : null));
-  const copied = await copyText(text, round);
-  if (round !== copyRound) return;
+  const copied = await copier.copy(tokens.then(([r, ptoken]) => (r ? make(r.token, ptoken) : null)));
+  if (copied === null) return;
   // Pressed again after a copy that failed, and this one worked: the old message to copy by hand goes.
   if (copied && copyFailed) { copyFailed = false; messageBox.hidden = true; renderAgent(agent.view()); }
   if (withPrompter) { if (copied) prompter.open(); else prompter.hold(); }
-}
-
-/**
- * Copies the text once it is in; true when it reached the clipboard. A write that fails shows the text to copy by
- * hand only while its click (`round`) is still the newest: a write can fail late, after a newer click copied.
- */
-async function copyText(text, round) {
-  try {
-    if (typeof ClipboardItem === "function" && navigator.clipboard?.write) {
-      await navigator.clipboard.write([new ClipboardItem({ "text/plain": text.then((t) => { if (!t) throw new Error("no message"); return new Blob([t], { type: "text/plain" }); }) })]);
-    } else {
-      const t = await text;
-      if (!t) return false;
-      await navigator.clipboard.writeText(t);
-    }
-    return true;
-  } catch {
-    const t = await text;
-    if (!t || round !== copyRound) return false;
-    copyFailed = true;
-    messageBox.value = t;
-    messageBox.hidden = false;
-    renderAgent(agent.view());
-    messageBox.focus();
-    messageBox.select();
-    return false;
-  }
 }
 
 for (const [button, kind] of [[connectBtn, "paste"], [mcpBtn, "mcp"]]) {
