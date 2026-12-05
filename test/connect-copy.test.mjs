@@ -90,7 +90,7 @@ test("an older click whose write fails late, after a newer one copied, shows not
   const real = b.board.write;
   b.board.write = (list) => { // the older click's write hangs, then refuses; like a browser it still reads its item
     b.board.write = real;
-    list[0].parts["text/plain"].catch(() => {});
+    list[0].parts["text/plain"].catch(() => {}); // safe to drop: this held write refuses on its own below, as a browser would
     return held.promise;
   };
   const older = b.copy.copy(Promise.resolve("first"));
