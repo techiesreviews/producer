@@ -7,6 +7,32 @@ import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLi
 
 const MIN = 60_000;
 
+test("pasted source link errors retain their line and specific correction without exposing credentials", () => {
+  const good = "Source: Creator | https://example.com/ | Summary | Why";
+  for (const [url, correction] of [
+    ["https://example.com/a b", /encode spaces/i],
+    ["https://example.com/a\\b", /remove backslashes/i],
+    ["https://sample-user:never-echo-this@example.com/", /without a username or password/i],
+    ["http://example.com/", /use an HTTPS source URL/i],
+  ]) {
+    const bad = good.replace("https://example.com/", url);
+    for (const [cards, line] of [[[bad, good], 2], [[good, bad], 3]]) {
+      const result = planButton(readPlan(["5 Intro", ...cards].join("\n")));
+      assert.equal(result.state, "error");
+      assert.match(result.text, new RegExp(`line ${line}\\b`, "i"));
+      assert.match(result.tip, correction);
+      assert.doesNotMatch(result.text + result.tip, /sample-user|never-echo-this/);
+    }
+  }
+});
+
+test("a source before its part explains where to move it", () => {
+  const result = planButton(readPlan("Source: Creator | https://example.com/ | Summary | Why\n5 Intro"));
+  assert.match(result.text, /line 1\b/i);
+  assert.match(result.tip, /below a part/i);
+  assert.doesNotMatch(result.tip, /1 to 0/);
+});
+
 test("an oversized source identifies its line when moved between two cards", () => {
   const good = "Source: Creator | https://example.com/ | Summary | Why";
   const bad = good.replace("Summary", "a".repeat(241));
