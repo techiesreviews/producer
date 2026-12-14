@@ -92,7 +92,7 @@ export function planButton(plan, { solo = false } = {}) {
   if (plan.noParts) return { state: "error", text: "No parts with minutes", tip: `Add the run order, one part per line. ${PLAN_HOW}` };
   if (plan.sourceField) {
     const field = plan.sourceField === "url" ? "link" : plan.sourceField;
-    return { state: "error", text: `Source ${field} too long`, tip: `Keep the source ${field} within ${SOURCE_LIMITS[plan.sourceField]} characters.` };
+    return { state: "error", text: `Source line ${plan.line}: ${field} too long`, tip: `Keep the source ${field} within ${SOURCE_LIMITS[plan.sourceField]} characters.` };
   }
   if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
   if (plan.line) return { state: "error", text: `Line ${plan.line} not clear`, tip: `Line ${plan.line}: "${cutLine(plan.text)}". ${PLAN_HOW}` };
