@@ -538,6 +538,35 @@ for (const first of ["pressMic", "pressListen"]) for (const olderGrants of [true
   });
 }
 
+for (const olderFirst of [true, false]) for (const finalAction of ["stop", "end"]) {
+  test(`immediate Listen retry releases every microphone; older first ${olderFirst}, then ${finalAction}`, async () => {
+    const t = setup();
+    modelReady(t);
+    const older = t.session.pressListen();
+    const newer = t.session.pressMic();
+    let stale;
+    let previous;
+    const finishOlder = async () => { stale = t.asks.mic[0].give(); await older; };
+    const finishNewer = async () => { previous = t.asks.mic[1].give(); await newer; };
+    if (olderFirst) { await finishOlder(); await finishNewer(); }
+    else { await finishNewer(); await finishOlder(); }
+    assert.ok(stale.tracks.every(track => track.stopped));
+    assert.ok(previous.tracks.every(track => !track.stopped));
+    const retry = t.session.pressListen();
+    assert.equal(t.asks.mic.length, 3);
+    const replacement = t.asks.mic[2].give();
+    await retry;
+    assert.ok(previous.tracks.every(track => track.stopped), "adopting the replacement releases the previous microphone");
+    assert.ok(replacement.tracks.every(track => !track.stopped));
+    assert.equal(t.session.view().mic, true);
+    assert.equal(t.session.view().listening, true);
+    t.session[finalAction]();
+    assert.ok(t.taps.every(tap => tap.closed && tap.stream.tracks.every(track => track.stopped)));
+    assert.equal(t.session.view().mic, false);
+    assert.equal(t.session.view().listening, false);
+  });
+}
+
 for (const method of ["pressMic", "pressListen"]) for (const olderGrants of [true, false]) {
   test(`cancelled ${method} cannot clear a newer pending press; old grant ${olderGrants}`, async () => {
     const t = setup();

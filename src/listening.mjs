@@ -109,7 +109,10 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   async function micOn(press) {
     const tap = await openTap(() => media.getUserMedia(MIC_ASK), (samples, rate) => heard("host", samples, rate));
     if (press !== listenPress || ended) { tap.close(); return false; }
+    const previous = micTap;
     micTap = tap;
+    // Install the new owner before releasing the old tap, so its ended event cannot stop the replacement.
+    previous?.close();
     // The microphone can also end on its own (unplugged, or the permission taken back): it is shown at once.
     for (const track of tap.stream.getAudioTracks()) track.addEventListener("ended", () => { if (micTap === tap) act(micOff); });
     return true;
