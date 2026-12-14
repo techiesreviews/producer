@@ -65,11 +65,14 @@ export function readPlan(text) {
       const fields = line.slice(line.indexOf(":") + 1).split("|").map((s) => s.trim());
       let sourceProblem;
       let sourceField;
-      const source = fields.length === 4 && readSource({ part: plan.parts.length, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, plan.parts.length, (reason, field) => {
-        sourceProblem = plan.parts.length ? reason : "Place the source below a part in the run order.";
+      // Check the fields before placement, so a misplaced source keeps its field-limit warning.
+      const sourcePart = plan.parts.length || 1;
+      const source = fields.length === 4 && readSource({ part: sourcePart, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, sourcePart, (reason, field) => {
+        sourceProblem = reason;
         sourceField = field;
       });
-      if (!source || sources.length >= SOURCE_LIMITS.count) {
+      if (source && !plan.parts.length) sourceProblem = "Place the source below a part in the run order.";
+      if (!source || !plan.parts.length || sources.length >= SOURCE_LIMITS.count) {
         return { ok: false, line: i + 1, text: raw.trim(), source: true, ...(sourceProblem ? { sourceProblem } : {}), ...(sourceField ? { sourceField } : {}) };
       }
       sources.push(source);

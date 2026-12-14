@@ -33,6 +33,20 @@ test("a source before its part explains where to move it", () => {
   assert.doesNotMatch(result.tip, /1 to 0/);
 });
 
+test("sources before a part retain field limits and link corrections", () => {
+  for (const [title, url, correction] of [
+    ["a".repeat(161), "https://example.com/", /title.*160.*characters/i],
+    ["Creator", "https://example.com/".padEnd(2001, "a"), /link.*2000.*characters/i],
+    ["Creator", "https://example.com/a b", /encode spaces/i],
+    ["Creator", "https://", /valid HTTPS/i],
+  ]) {
+    const result = planButton(readPlan(`Source: ${title} | ${url} | Summary | Why\n5 Intro`));
+    assert.equal(result.state, "error");
+    assert.match(result.text, /line 1\b/i);
+    assert.match(result.tip, correction);
+  }
+});
+
 test("an oversized source identifies its line when moved between two cards", () => {
   const good = "Source: Creator | https://example.com/ | Summary | Why";
   const bad = good.replace("Summary", "a".repeat(241));
