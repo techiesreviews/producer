@@ -464,6 +464,36 @@ test("a cancelled microphone grant cannot replace or stop a newer active microph
   assert.equal(t.service.log.filter(([kind]) => kind === "start").length, 1);
 });
 
+test("a cancelled microphone rejection cannot overwrite a newer active microphone", async () => {
+  const t = setup();
+  modelReady(t);
+  const old = t.session.pressListen();
+  t.session.stop();
+  const current = t.session.pressMic();
+  const kept = t.asks.mic.at(-1).give();
+  await current;
+  t.session.open();
+  t.asks.mic[0].refuse("NotAllowedError");
+  await old;
+  assert.equal(t.session.view().mic, true);
+  assert.equal(t.session.view().listening, true);
+  assert.equal(t.session.view().listen.phase, "idle");
+  assert.equal(t.session.view().micError, "");
+  assert.ok(kept.tracks.every(track => !track.stopped));
+});
+
+test("cancelling a pending Setup microphone releases its late grant", async () => {
+  const t = setup();
+  const pending = t.session.pressMic();
+  t.session.stop();
+  const late = t.asks.mic[0].give();
+  await pending;
+  assert.ok(late.tracks.every(track => track.stopped));
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().micBusy, false);
+  assert.equal(t.session.view().listening, false);
+});
+
 test("every change is told to the page", async () => {
   const t = setup();
   const before = t.out.changes;

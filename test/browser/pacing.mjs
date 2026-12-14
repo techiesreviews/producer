@@ -193,6 +193,7 @@ export async function run({ browser, base, out }) {
     await page.evaluate(() => window.__late.worker.listeners.forEach(fn => fn({ data: { type: 'error', reason: 'Failed during permission choice.' } })));
     assert.equal(await page.locator('#setup').isVisible(), true);
     await page.locator('#engineSeg [data-v="browser"]').click();
+    assert.equal(await page.locator('#engineSeg [data-v="browser"]').getAttribute('aria-pressed'), 'true', 'browser service is selected before the late permission grant');
     await page.evaluate(() => window.__late.give());
     await page.waitForFunction(() => window.__late.starts > 0 || window.__late.stream.getTracks().every(track => track.readyState === 'ended'));
     assert.equal(await page.evaluate(() => window.__late.starts), 0, 'cancelled late permission never starts browser recognition');

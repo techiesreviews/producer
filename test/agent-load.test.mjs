@@ -13,6 +13,27 @@ const GOOD = {
   notes: "Ask about the early days.",
 };
 
+test("source validation names the source, failed field and correction without echoing credentials", () => {
+  const source = { part: 1, title: "Creator", url: "https://example.com/", summary: "Summary", why: "Why" };
+  for (const [field, limit] of [["title", 160], ["summary", 240], ["why", 240], ["url", 2000]]) {
+    const text = field === "url" ? source.url.padEnd(limit, "a") : "a".repeat(limit);
+    assert.equal(readLoad({ ...GOOD, sources: [source, { ...source, [field]: text }] }).ok, true);
+    const result = readLoad({ ...GOOD, sources: [source, { ...source, [field]: text + "a" }] });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, new RegExp(`Source 2.*${field}.*${limit}.*characters`, "i"));
+  }
+  const url = "https://sample-user:never-echo-this@example.com/";
+  const credentials = readLoad({ ...GOOD, sources: [source, { ...source, url }] });
+  assert.equal(credentials.ok, false);
+  assert.match(credentials.reason, /Source 2.*URL.*username.*password/i);
+  assert.doesNotMatch(credentials.reason, /sample-user|never-echo-this/);
+  for (const [patch, reason] of [[{ part: 3 }, /part.*1.*2/i], [{ title: "" }, /title.*text/i], [{ url: "http://example.com/" }, /HTTPS/i], [{ summary: "one\ntwo" }, /summary.*line breaks/i]]) {
+    const result = readLoad({ ...GOOD, sources: [{ ...source, ...patch }] });
+    assert.equal(result.ok, false);
+    assert.match(result.reason, reason);
+  }
+});
+
 test("a good plan is read as it is", () => {
   const r = readLoad(GOOD);
   assert.equal(r.ok, true);

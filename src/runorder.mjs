@@ -13,21 +13,25 @@ export const PLAN_EXAMPLE = ["Show: Techies Live", "Guest: Jane Doe", "10 Intro"
 
 /** Source cards use a portable line under their part, with no markup or fetched previews. */
 export const SOURCE_LIMITS = { count: 30, title: 160, url: 2000, summary: 240, why: 240 };
-export function readSource(value, parts) {
-  if (!value || typeof value !== "object" || Array.isArray(value)
-    || Object.keys(value).some((k) => !["part", "title", "url", "summary", "why"].includes(k))
-    || !Number.isSafeInteger(value.part) || value.part < 1 || value.part > parts) return null;
+export function readSource(value, parts, onProblem = () => {}) {
+  const no = (reason) => { onProblem(reason); return null; };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return no("Send a source object with part, title, URL, summary and why.");
+  if (Object.keys(value).some((k) => !["part", "title", "url", "summary", "why"].includes(k))) return no("Use only part, title, url, summary and why in each source.");
+  if (!Number.isSafeInteger(value.part) || value.part < 1 || value.part > parts) return no(`The source part must be a whole number from 1 to ${parts}.`);
   const source = { part: value.part };
   for (const key of ["title", "url", "summary", "why"]) {
     const text = value[key];
-    if (typeof text !== "string" || !text.trim() || text.length > SOURCE_LIMITS[key] || /[|\u0000-\u001f\u007f]/.test(text)) return null;
+    if (typeof text !== "string" || !text.trim()) return no(`The source ${key} needs non-empty text.`);
+    if (text.length > SOURCE_LIMITS[key]) return no(`Keep the source ${key} within ${SOURCE_LIMITS[key]} characters.`);
+    if (/[|\u0000-\u001f\u007f]/.test(text)) return no(`The source ${key} must not contain pipes, line breaks or control characters.`);
     source[key] = text.trim();
   }
   try {
-    if (!/^https:\/\//i.test(source.url) || source.url.includes("\\")) return null;
+    if (!/^https:\/\//i.test(source.url) || source.url.includes("\\")) return no("Use a valid HTTPS source URL without backslashes.");
     const url = new URL(source.url);
-    if (url.protocol !== "https:" || url.username || url.password || /\s/.test(source.url)) return null;
-  } catch { return null; }
+    if (url.username || url.password) return no("Use a source URL without a username or password.");
+    if (url.protocol !== "https:" || /\s/.test(source.url)) return no("Use a valid HTTPS source URL without spaces.");
+  } catch { return no("Use a valid HTTPS source URL."); }
   return source;
 }
 
