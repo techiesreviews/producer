@@ -14,7 +14,7 @@ export const PLAN_EXAMPLE = ["Show: Techies Live", "Guest: Jane Doe", "10 Intro"
 /** Source cards use a portable line under their part, with no markup or fetched previews. */
 export const SOURCE_LIMITS = { count: 30, title: 160, url: 2000, summary: 240, why: 240 };
 export function readSource(value, parts, onProblem = () => {}) {
-  const no = (reason) => { onProblem(reason); return null; };
+  const no = (reason, field) => { onProblem(reason, field); return null; };
   if (!value || typeof value !== "object" || Array.isArray(value)) return no("Send a source object with part, title, URL, summary and why.");
   if (Object.keys(value).some((k) => !["part", "title", "url", "summary", "why"].includes(k))) return no("Use only part, title, url, summary and why in each source.");
   if (!Number.isSafeInteger(value.part) || value.part < 1 || value.part > parts) return no(`The source part must be a whole number from 1 to ${parts}.`);
@@ -22,7 +22,7 @@ export function readSource(value, parts, onProblem = () => {}) {
   for (const key of ["title", "url", "summary", "why"]) {
     const text = value[key];
     if (typeof text !== "string" || !text.trim()) return no(`The source ${key} needs non-empty text.`);
-    if (text.length > SOURCE_LIMITS[key]) return no(`Keep the source ${key} within ${SOURCE_LIMITS[key]} characters.`);
+    if (text.length > SOURCE_LIMITS[key]) return no(`Keep the source ${key} within ${SOURCE_LIMITS[key]} characters.`, key);
     if (/[|\u0000-\u001f\u007f]/.test(text)) return no(`The source ${key} must not contain pipes, line breaks or control characters.`);
     source[key] = text.trim();
   }
@@ -63,10 +63,17 @@ export function readPlan(text) {
     const part = line.match(PLAN_PART);
     if (/^source:/i.test(line)) {
       const fields = line.slice(line.indexOf(":") + 1).split("|").map((s) => s.trim());
-      const source = fields.length === 4 && readSource({ part: plan.parts.length, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, plan.parts.length);
-      if (!source || sources.length >= SOURCE_LIMITS.count) {
-        const sourceField = fields.length === 4 && ["title", "url", "summary", "why"].find((key, index) => fields[index].length > SOURCE_LIMITS[key]);
-        return { ok: false, line: i + 1, text: raw.trim(), source: true, ...(sourceField ? { sourceField } : {}) };
+      let sourceProblem;
+      let sourceField;
+      // Check the fields before placement, so a misplaced source keeps its field-limit warning.
+      const sourcePart = plan.parts.length || 1;
+      const source = fields.length === 4 && readSource({ part: sourcePart, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, sourcePart, (reason, field) => {
+        sourceProblem = reason;
+        sourceField = field;
+      });
+      if (source && !plan.parts.length) sourceProblem = "Place the source below a part in the run order.";
+      if (!source || !plan.parts.length || sources.length >= SOURCE_LIMITS.count) {
+        return { ok: false, line: i + 1, text: raw.trim(), source: true, ...(sourceProblem ? { sourceProblem } : {}), ...(sourceField ? { sourceField } : {}) };
       }
       sources.push(source);
     }
@@ -100,7 +107,7 @@ export function planButton(plan, { solo = false } = {}) {
     const field = plan.sourceField === "url" ? "link" : plan.sourceField;
     return { state: "error", text: `Source line ${plan.line}: ${field} too long`, tip: `Keep the source ${field} within ${SOURCE_LIMITS[plan.sourceField]} characters.` };
   }
-  if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
+  if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: plan.sourceProblem || `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
   if (plan.line) return { state: "error", text: `Line ${plan.line} not clear`, tip: `Line ${plan.line}: "${cutLine(plan.text)}". ${PLAN_HOW}` };
   return { state: null, text: "Paste it myself", tip: solo ? "Paste your show name, points and run order." : "Paste your show name, guest, questions and run order." };
 }
