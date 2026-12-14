@@ -40,6 +40,17 @@ test("a good plan is read as it is", () => {
   assert.deepEqual(r.plan, { ...GOOD, questionParts: [null, null] });
 });
 
+test("URL corrections distinguish protocol, backslashes and literal spaces", () => {
+  const source = { part: 1, title: "Creator", summary: "Summary", why: "Why" };
+  const reason = url => readLoad({ ...GOOD, sources: [{ ...source, url }] }).reason;
+  assert.match(reason("http://example.com/"), /HTTPS/);
+  assert.doesNotMatch(reason("http://example.com/"), /backslash|space/i);
+  assert.match(reason("https://example.com/one\\two"), /backslash/i);
+  assert.doesNotMatch(reason("https://example.com/one\\two"), /HTTPS|space/i);
+  assert.match(reason("https://example.com/one two"), /space/i);
+  assert.doesNotMatch(reason("https://example.com/one two"), /HTTPS|backslash/i);
+});
+
 test("only the parts are needed: the rest may be left out", () => {
   const r = readLoad({ parts: [{ name: "Chat", minutes: 20 }] });
   assert.deepEqual(r, { ok: true, plan: { show: "", guest: "", questions: [], parts: [{ name: "Chat", minutes: 20 }], questionParts: [], notes: "" } });

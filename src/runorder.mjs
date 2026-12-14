@@ -27,10 +27,12 @@ export function readSource(value, parts, onProblem = () => {}) {
     source[key] = text.trim();
   }
   try {
-    if (!/^https:\/\//i.test(source.url) || source.url.includes("\\")) return no("Use a valid HTTPS source URL without backslashes.");
+    if (!/^https:\/\//i.test(source.url)) return no("Use an HTTPS source URL.");
+    if (source.url.includes("\\")) return no("Remove backslashes from the source URL.");
     const url = new URL(source.url);
     if (url.username || url.password) return no("Use a source URL without a username or password.");
-    if (url.protocol !== "https:" || /\s/.test(source.url)) return no("Use a valid HTTPS source URL without spaces.");
+    if (url.protocol !== "https:") return no("Use an HTTPS source URL.");
+    if (/\s/.test(source.url)) return no("Encode spaces in the source URL.");
   } catch { return no("Use a valid HTTPS source URL."); }
   return source;
 }
