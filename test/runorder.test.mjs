@@ -7,6 +7,16 @@ import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLi
 
 const MIN = 60_000;
 
+test("an oversized source identifies its line when moved between two cards", () => {
+  const good = "Source: Creator | https://example.com/ | Summary | Why";
+  const bad = good.replace("Summary", "a".repeat(241));
+  for (const [cards, line] of [[[bad, good], 2], [[good, bad], 3]]) {
+    const result = planButton(readPlan(["5 Intro", ...cards].join("\n")));
+    assert.match(result.text, new RegExp(`line ${line}\\b`, "i"));
+    assert.match(result.tip, /summary.*240.*characters/i);
+  }
+});
+
 test("source field boundaries identify the oversized field and its character limit", () => {
   for (const [field, index, limit, label] of [["title", 0, 160, "title"], ["url", 1, 2000, "link"], ["summary", 2, 240, "summary"], ["why", 3, 240, "why"]]) {
     const fields = ["Creator", "https://example.com/", "Summary", "Why"];
