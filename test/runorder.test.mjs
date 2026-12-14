@@ -7,6 +7,19 @@ import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLi
 
 const MIN = 60_000;
 
+test("source field boundaries identify the oversized field and its character limit", () => {
+  for (const [field, index, limit, label] of [["title", 0, 160, "title"], ["url", 1, 2000, "link"], ["summary", 2, 240, "summary"], ["why", 3, 240, "why"]]) {
+    const fields = ["Creator", "https://example.com/", "Summary", "Why"];
+    fields[index] = field === "url" ? "https://example.com/".padEnd(limit, "a") : "a".repeat(limit);
+    const plan = () => readPlan(`5 Intro\nSource: ${fields.join(" | ")}`);
+    assert.equal(plan().ok, true, `${field} at its limit passes`);
+    fields[index] += "a";
+    const result = planButton(plan());
+    assert.equal(result.state, "error");
+    assert.match(result.tip, new RegExp(`${label}.*${limit}.*characters`, "i"));
+  }
+});
+
 test("malformed source lines explain source fields instead of minutes and questions", () => {
   const result = planButton(readPlan("5 Intro\nSource: Missing fields | https://example.com/"));
   assert.equal(result.state, "error");
