@@ -1223,7 +1223,8 @@ function paused(source, at) {
 function engineFailed(engine) {
   const live = phase.running(); // the producer screen, or the setup while the show runs
   if (engine === "local") {
-    if (live && session.view().engine === "local") { session.stop(); phase.back(); }
+    const sound = session.view();
+    if (live && sound.engine === "local" && (sound.listening || sound.listen.phase === "busy")) { session.stop(); phase.back(); }
     return;
   }
   if (live) { session.stop(); phase.back(); }
@@ -1289,7 +1290,7 @@ function renderListening(v) {
   done("sGuest", v.guest !== null);
   showSpeech(v);
   showSign(v);
-  switchOff(stopBtn, v.listening ? "" : openBlocked({ ...v, mic: true, tabReady: true }));
+  switchOff(stopBtn, v.listening ? "" : !browser.features.microphone.on ? browser.features.microphone.reason : openBlocked({ ...v, mic: true, tabReady: true }));
   renderManual(v);
   // Back to producer screen (the show runs while the setup shows) needs no microphone, tab or model: the top bar's Listen
   // starts listening again.
@@ -1461,6 +1462,10 @@ function renderManual(v) {
   const reason = !show.plan ? "Paste a plan or load the demo show first."
     : v.micBusy || v.tabPhase === "busy" || v.listen.phase === "busy" ? "Finish the browser's sound permission choice first." : "";
   switchOff($("manualBtn"), reason);
+  if (!reason) {
+    delete $("manualBtn").dataset.tip;
+    if ($("manualBtn").getAttribute("aria-describedby") === "tip") tooltip.hide();
+  }
 }
 switchOff($("manualBtn"), "Paste a plan or load the demo show first.");
 $("manualBtn").addEventListener("click", () => {

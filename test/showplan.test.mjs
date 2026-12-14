@@ -19,6 +19,14 @@ const GOOD = {
 };
 const HOST = "Show: My Show\nGuest: My Guest\n10 Intro\n20 Story\n1. Why?";
 
+test("agent sources may be interleaved by part without losing their within-part order", () => {
+  const source = (part, title) => ({ part, title, url: "https://example.com/", summary: "Summary", why: "Reason" });
+  const sources = [source(2, "Second A"), source(1, "First"), source(2, "Second B")];
+  const show = createShowPlan();
+  assert.deepEqual(show.agentLoad({ ...GOOD, sources }, "Codex"), { result: { loaded: true, questions: 2, parts: 2 } });
+  assert.deepEqual(show.plan.sources.map((s) => s.title), ["First", "Second A", "Second B"]);
+});
+
 function make(over = {}) {
   const changes = [];
   const show = createShowPlan({ onChange: () => changes.push(true), ...over });
