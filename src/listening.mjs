@@ -276,7 +276,7 @@ export function createListening({ media, openTap, newWorker, Recognition, create
     /** The setup's microphone button: on, or off when it is on. A press while the browser asks does nothing. */
     async pressMic() {
       if (s.micBusy) return;
-      if (s.mic) { act(stopListening); return; }
+      if (s.mic) { act(s.listen.phase === "busy" ? stopListening : micOff); return; }
       const press = ++listenPress;
       micOwner = press;
       act(() => { s.micBusy = true; });

@@ -538,6 +538,52 @@ for (const first of ["pressMic", "pressListen"]) for (const olderGrants of [true
   });
 }
 
+test("ordinary Setup microphone off and on preserves prepared guest sound", async () => {
+  const t = setup();
+  const worker = await readySetup(t);
+  const guest = t.taps[1];
+  await t.session.pressMic();
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().tab, true);
+  assert.equal(guest.closed, false);
+  const on = t.session.pressMic();
+  t.asks.mic.at(-1).give();
+  await on;
+  assert.equal(t.session.view().tab, true);
+  assert.equal(t.asks.tab.length, 1, "prepared guest sound needs no new sharing choice");
+  assert.ok(guest.stream.tracks.every(track => !track.stopped));
+  t.session.open();
+  guest.onChunk(chunk(0.2), 48000);
+  assert.equal(worker.sent("audio").at(-1).source, "guest");
+  t.session.end();
+});
+
+for (const guestFirst of [true, false]) {
+  test(`Microphone off cancels pending Listen and guest grants; guest first ${guestFirst}`, async () => {
+    const t = setup();
+    await readySetup(t);
+    t.session.open();
+    t.session.stop();
+    const prepare = t.session.pressMic();
+    t.asks.mic.at(-1).give();
+    await prepare;
+    const retry = t.session.pressListen();
+    assert.equal(t.asks.tab.length, 2);
+    await t.session.pressMic();
+    let lateMic;
+    let lateTab;
+    if (guestFirst) { lateTab = t.asks.tab.at(-1).give(); await settle(); lateMic = t.asks.mic.at(-1).give(); }
+    else { lateMic = t.asks.mic.at(-1).give(); await retry; lateTab = t.asks.tab.at(-1).give(); }
+    await retry;
+    await settle();
+    assert.ok([...lateMic.tracks, ...lateTab.tracks].every(track => track.stopped));
+    const view = t.session.view();
+    assert.equal(view.mic || view.tab || view.listening, false);
+    assert.equal(view.listen.phase, "idle");
+    t.session.end();
+  });
+}
+
 test("switching Microphone off cancels a pending Listen retry", async () => {
   const t = setup();
   modelReady(t);
