@@ -95,8 +95,9 @@ export function readLoad(args) {
   if (args.sources !== undefined) {
     if (!Array.isArray(args.sources) || args.sources.length > SOURCE_LIMITS.count) return no(`"sources" must be a list of at most ${SOURCE_LIMITS.count} source cards.`);
     for (const [i, value] of args.sources.entries()) {
-      const source = readSource(value, parts.length);
-      if (!source) return no(`Source ${i + 1} needs a valid part, title, HTTPS URL, summary and why, without pipes or line breaks.`);
+      let problem = "";
+      const source = readSource(value, parts.length, (reason) => { problem = reason; });
+      if (!source) return no(`Source ${i + 1}: ${problem}`);
       sources.push(source);
     }
   }
