@@ -81,6 +81,11 @@ export async function run({ browser, base, out }) {
     const page = await context.newPage();
     await page.addInitScript((missing) => {
       window.__capture = { microphone: 0, share: 0 };
+      const add = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function(type, fn, options) {
+        if (this.id === 'stopBtn' && type === 'click') window.__listenHandler = fn;
+        return add.call(this, type, fn, options);
+      };
       navigator.mediaDevices.getUserMedia = missing ? undefined : () => { window.__capture.microphone++; throw Error('Must not capture a microphone'); };
       navigator.mediaDevices.getDisplayMedia = () => { window.__capture.share++; throw Error('Must not share a screen'); };
       window.Worker = class {
@@ -108,10 +113,42 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator('#stopBtn').getAttribute('aria-disabled'), 'true');
     if (missingMicrophone) assert.match(await page.locator('#stopBtn').getAttribute('data-tip'), /does not let web pages use a microphone/);
     await page.locator('#stopBtn').dispatchEvent('click');
+    await page.evaluate(() => {
+      if (typeof window.__listenHandler !== 'function') throw Error('Listen handler not registered');
+      window.__listenHandler.call(document.querySelector('#stopBtn'), new MouseEvent('click'));
+    });
     assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 0, share: 0 });
     const shot = join(out, missingMicrophone ? 'pacing-no-microphone.png' : 'pacing-unused-model-failed.png');
     await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
     checks.push(missingMicrophone ? 'ready model does not enable Listen without microphone support; zero capture/share calls' : 'unused speech download failure preserves manual show and advancing clock; zero capture/share calls');
+    await context.close();
+  }
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.__capture = { microphone: 0, share: 0 };
+      navigator.mediaDevices.getUserMedia = () => { window.__capture.microphone++; return Promise.reject(new DOMException('Blocked', 'NotAllowedError')); };
+      navigator.mediaDevices.getDisplayMedia = () => { window.__capture.share++; throw Error('Must not share'); };
+      window.Worker = class {
+        constructor() { this.listeners = []; window.__manualWorker = this; }
+        addEventListener(type, fn) { if (type === 'message') this.listeners.push(fn); }
+        postMessage() {}
+        terminate() {}
+      };
+    });
+    await page.goto(base);
+    await page.locator('#speechBtn').click();
+    await page.locator('#planBtn').click();
+    await page.locator('#planIn').fill(PLAN);
+    await page.locator('#manualBtn').click();
+    await page.evaluate(() => window.__manualWorker.listeners.forEach(fn => fn({ data: { type: 'ready' } })));
+    await page.locator('#stopBtn').click();
+    await page.waitForFunction(() => document.querySelector('#stopBtn').dataset.state === 'error');
+    await page.evaluate(() => window.__manualWorker.listeners.forEach(fn => fn({ data: { type: 'error', reason: 'Model failed after blocked microphone.' } })));
+    assert.equal(await page.locator('#setup').isVisible(), true, 'model failure after a failed Listen returns to Setup');
+    assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 1, share: 0 });
+    checks.push('blocked microphone followed by model failure returns to Setup; one failed capture, no share');
     await context.close();
   }
   return { checks, screenshots };

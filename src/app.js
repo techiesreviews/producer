@@ -1224,7 +1224,7 @@ function engineFailed(engine) {
   const live = phase.running(); // the producer screen, or the setup while the show runs
   if (engine === "local") {
     const sound = session.view();
-    if (live && sound.engine === "local" && (sound.listening || sound.listen.phase === "busy")) { session.stop(); phase.back(); }
+    if (live && sound.engine === "local" && (sound.listening || sound.listen.phase !== "idle")) { session.stop(); phase.back(); }
     return;
   }
   if (live) { session.stop(); phase.back(); }

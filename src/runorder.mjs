@@ -58,7 +58,10 @@ export function readPlan(text) {
     if (/^source:/i.test(line)) {
       const fields = line.slice(line.indexOf(":") + 1).split("|").map((s) => s.trim());
       const source = fields.length === 4 && readSource({ part: plan.parts.length, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, plan.parts.length);
-      if (!source || sources.length >= SOURCE_LIMITS.count) return { ok: false, line: i + 1, text: raw.trim(), source: true };
+      if (!source || sources.length >= SOURCE_LIMITS.count) {
+        const sourceField = fields.length === 4 && ["title", "url", "summary", "why"].find((key, index) => fields[index].length > SOURCE_LIMITS[key]);
+        return { ok: false, line: i + 1, text: raw.trim(), source: true, ...(sourceField ? { sourceField } : {}) };
+      }
       sources.push(source);
     }
     else if (named && named[2].trim()) plan[named[1].toLowerCase()] = named[2].trim();
@@ -87,6 +90,10 @@ export function planButton(plan, { solo = false } = {}) {
     return { state: "ok", text: `${what.join(" · ")} ✓`, tip: "Click to change the plan." };
   }
   if (plan.noParts) return { state: "error", text: "No parts with minutes", tip: `Add the run order, one part per line. ${PLAN_HOW}` };
+  if (plan.sourceField) {
+    const field = plan.sourceField === "url" ? "link" : plan.sourceField;
+    return { state: "error", text: `Source ${field} too long`, tip: `Keep the source ${field} within ${SOURCE_LIMITS[plan.sourceField]} characters.` };
+  }
   if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
   if (plan.line) return { state: "error", text: `Line ${plan.line} not clear`, tip: `Line ${plan.line}: "${cutLine(plan.text)}". ${PLAN_HOW}` };
   return { state: null, text: "Paste it myself", tip: solo ? "Paste your show name, points and run order." : "Paste your show name, guest, questions and run order." };
