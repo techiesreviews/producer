@@ -494,6 +494,166 @@ test("cancelling a pending Setup microphone releases its late grant", async () =
   assert.equal(t.session.view().listening, false);
 });
 
+for (const first of ["pressMic", "pressListen"]) for (const olderGrants of [true, false]) for (const newerGrants of [true, false]) for (const olderFirst of [true, false]) {
+  test(`overlapping ${first} and the other control recover; old grant ${olderGrants}, new grant ${newerGrants}, older first ${olderFirst}`, async () => {
+    const t = setup();
+    modelReady(t);
+    const second = first === "pressMic" ? "pressListen" : "pressMic";
+    const older = t.session[first]();
+    const newer = t.session[second]();
+    assert.equal(t.asks.mic.length, 2);
+    let stale;
+    let kept;
+    const finishOlder = async () => {
+      if (olderGrants) stale = t.asks.mic[0].give();
+      else t.asks.mic[0].refuse("NotAllowedError");
+      await older;
+    };
+    const finishNewer = async () => {
+      if (newerGrants) kept = t.asks.mic[1].give();
+      else t.asks.mic[1].refuse("NotAllowedError");
+      await newer;
+    };
+    if (olderFirst) { await finishOlder(); await finishNewer(); }
+    else { await finishNewer(); await finishOlder(); }
+    const view = t.session.view();
+    assert.equal(view.micBusy, false);
+    assert.equal(view.listen.phase, second === "pressListen" && !newerGrants ? "error" : "idle");
+    assert.equal(view.mic, newerGrants);
+    assert.equal(view.listening, second === "pressListen" && newerGrants);
+    if (stale) assert.ok(stale.tracks.every(track => track.stopped));
+    if (kept) assert.ok(kept.tracks.every(track => !track.stopped));
+    assert.equal(t.session.openManual(), true, "settled permission requests must not block manual opening");
+    const retryMic = t.session.pressMic();
+    assert.equal(t.asks.mic.length, 3, "Microphone accepts another press");
+    t.asks.mic.at(-1).give();
+    await retryMic;
+    await t.session.pressMic();
+    const retryListen = t.session.pressListen();
+    assert.equal(t.asks.mic.length, 4, "Listen accepts another press");
+    t.asks.mic.at(-1).give();
+    await retryListen;
+    assert.equal(t.session.view().listening, true);
+    t.session.end();
+  });
+}
+
+test("ordinary Setup microphone off and on preserves prepared guest sound", async () => {
+  const t = setup();
+  const worker = await readySetup(t);
+  const guest = t.taps[1];
+  await t.session.pressMic();
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().tab, true);
+  assert.equal(guest.closed, false);
+  const on = t.session.pressMic();
+  t.asks.mic.at(-1).give();
+  await on;
+  assert.equal(t.session.view().tab, true);
+  assert.equal(t.asks.tab.length, 1, "prepared guest sound needs no new sharing choice");
+  assert.ok(guest.stream.tracks.every(track => !track.stopped));
+  t.session.open();
+  guest.onChunk(chunk(0.2), 48000);
+  assert.equal(worker.sent("audio").at(-1).source, "guest");
+  t.session.end();
+});
+
+for (const guestFirst of [true, false]) {
+  test(`Microphone off cancels pending Listen and guest grants; guest first ${guestFirst}`, async () => {
+    const t = setup();
+    await readySetup(t);
+    t.session.open();
+    t.session.stop();
+    const prepare = t.session.pressMic();
+    t.asks.mic.at(-1).give();
+    await prepare;
+    const retry = t.session.pressListen();
+    assert.equal(t.asks.tab.length, 2);
+    await t.session.pressMic();
+    let lateMic;
+    let lateTab;
+    if (guestFirst) { lateTab = t.asks.tab.at(-1).give(); await settle(); lateMic = t.asks.mic.at(-1).give(); }
+    else { lateMic = t.asks.mic.at(-1).give(); await retry; lateTab = t.asks.tab.at(-1).give(); }
+    await retry;
+    await settle();
+    assert.ok([...lateMic.tracks, ...lateTab.tracks].every(track => track.stopped));
+    const view = t.session.view();
+    assert.equal(view.mic || view.tab || view.listening, false);
+    assert.equal(view.listen.phase, "idle");
+    t.session.end();
+  });
+}
+
+test("switching Microphone off cancels a pending Listen retry", async () => {
+  const t = setup();
+  modelReady(t);
+  const prepare = t.session.pressMic();
+  const previous = t.asks.mic[0].give();
+  await prepare;
+  const retry = t.session.pressListen();
+  await t.session.pressMic();
+  assert.ok(previous.tracks.every(track => track.stopped));
+  const late = t.asks.mic[1].give();
+  await retry;
+  assert.ok(late.tracks.every(track => track.stopped), "Microphone off must reject the pending permission answer");
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().listening, false);
+  assert.equal(t.session.view().listen.phase, "idle");
+  t.session.end();
+});
+
+for (const olderFirst of [true, false]) for (const finalAction of ["stop", "end"]) {
+  test(`immediate Listen retry releases every microphone; older first ${olderFirst}, then ${finalAction}`, async () => {
+    const t = setup();
+    modelReady(t);
+    const older = t.session.pressListen();
+    const newer = t.session.pressMic();
+    let stale;
+    let previous;
+    const finishOlder = async () => { stale = t.asks.mic[0].give(); await older; };
+    const finishNewer = async () => { previous = t.asks.mic[1].give(); await newer; };
+    if (olderFirst) { await finishOlder(); await finishNewer(); }
+    else { await finishNewer(); await finishOlder(); }
+    assert.ok(stale.tracks.every(track => track.stopped));
+    assert.ok(previous.tracks.every(track => !track.stopped));
+    const retry = t.session.pressListen();
+    assert.equal(t.asks.mic.length, 3);
+    const replacement = t.asks.mic[2].give();
+    await retry;
+    assert.ok(previous.tracks.every(track => track.stopped), "adopting the replacement releases the previous microphone");
+    assert.ok(replacement.tracks.every(track => !track.stopped));
+    assert.equal(t.session.view().mic, true);
+    assert.equal(t.session.view().listening, true);
+    t.session[finalAction]();
+    assert.ok(t.taps.every(tap => tap.closed && tap.stream.tracks.every(track => track.stopped)));
+    assert.equal(t.session.view().mic, false);
+    assert.equal(t.session.view().listening, false);
+  });
+}
+
+for (const method of ["pressMic", "pressListen"]) for (const olderGrants of [true, false]) {
+  test(`cancelled ${method} cannot clear a newer pending press; old grant ${olderGrants}`, async () => {
+    const t = setup();
+    modelReady(t);
+    const older = t.session[method]();
+    t.session.stop();
+    const newer = t.session[method]();
+    let stale;
+    if (olderGrants) stale = t.asks.mic[0].give();
+    else t.asks.mic[0].refuse("NotAllowedError");
+    await older;
+    assert.equal(method === "pressMic" ? t.session.view().micBusy : t.session.view().listen.phase === "busy", true);
+    assert.equal(t.session.openManual(), false, "the newer permission choice is still pending");
+    if (stale) assert.ok(stale.tracks.every(track => track.stopped));
+    const kept = t.asks.mic[1].give();
+    await newer;
+    assert.equal(t.session.view().micBusy, false);
+    assert.equal(t.session.view().listen.phase, "idle");
+    assert.ok(kept.tracks.every(track => !track.stopped));
+    t.session.end();
+  });
+}
+
 test("every change is told to the page", async () => {
   const t = setup();
   const before = t.out.changes;

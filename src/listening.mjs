@@ -68,6 +68,9 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   // Set when the tab was shared and listening ended (Stop, or the tab itself ended): Listen then asks for the tab again.
   let tabWanted = false;
   let listenPress = 0;
+  // Each control owns its pending flag, even when the other control supersedes its microphone request.
+  let micOwner = 0;
+  let listenOwner = 0;
 
   /** The picked engine is ready to turn the microphone into text. */
   const speechReady = () => s.engine === "browser" || localReady;
@@ -106,7 +109,10 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   async function micOn(press) {
     const tap = await openTap(() => media.getUserMedia(MIC_ASK), (samples, rate) => heard("host", samples, rate));
     if (press !== listenPress || ended) { tap.close(); return false; }
+    const previous = micTap;
     micTap = tap;
+    // Install the new owner before releasing the old tap, so its ended event cannot stop the replacement.
+    previous?.close();
     // The microphone can also end on its own (unplugged, or the permission taken back): it is shown at once.
     for (const track of tap.stream.getAudioTracks()) track.addEventListener("ended", () => { if (micTap === tap) act(micOff); });
     return true;
@@ -202,6 +208,8 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   /** Cancel permission answers before releasing sound, so a late grant cannot start or replace a microphone. */
   function stopListening() {
     listenPress++;
+    micOwner = 0;
+    listenOwner = 0;
     micOff();
     tabOff();
     s.micBusy = false;
@@ -268,8 +276,9 @@ export function createListening({ media, openTap, newWorker, Recognition, create
     /** The setup's microphone button: on, or off when it is on. A press while the browser asks does nothing. */
     async pressMic() {
       if (s.micBusy) return;
-      if (s.mic) { act(micOff); return; }
+      if (s.mic) { act(s.listen.phase === "busy" ? stopListening : micOff); return; }
       const press = ++listenPress;
+      micOwner = press;
       act(() => { s.micBusy = true; });
       try {
         if (!await micOn(press)) return;
@@ -277,6 +286,11 @@ export function createListening({ media, openTap, newWorker, Recognition, create
       } catch (error) {
         if (press !== listenPress || ended) return;
         act(() => { s.mic = false; s.micError = error?.name || "error"; s.micBusy = false; });
+      } finally {
+        if (micOwner === press) {
+          micOwner = 0;
+          if (s.micBusy) act(() => { s.micBusy = false; });
+        }
       }
     },
     /** The tab button: share, or stop sharing. A press while the picker is open does nothing. */
@@ -315,6 +329,7 @@ export function createListening({ media, openTap, newWorker, Recognition, create
       if (s.listen.phase === "busy") return;
       if (s.listening) { act(micOff); return; }
       const press = ++listenPress;
+      listenOwner = press;
       let sharing = null;
       act(() => {
         s.listen = { phase: "busy", error: "" };
@@ -336,6 +351,11 @@ export function createListening({ media, openTap, newWorker, Recognition, create
           if (press === listenPress && !s.listening) act(() => { tabOff(); tabWanted = true; });
         });
         return;
+      } finally {
+        if (listenOwner === press) {
+          listenOwner = 0;
+          if ((press !== listenPress || ended) && s.listen.phase === "busy") act(() => { s.listen = { phase: "idle", error: "" }; });
+        }
       }
       act(() => {
         s.listen = { phase: "idle", error: "" };
