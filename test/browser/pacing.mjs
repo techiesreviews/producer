@@ -33,7 +33,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator('#stopBtn').innerText(), 'Listen');
     assert.equal(await page.locator('#stopBtn').getAttribute('aria-disabled'), 'true');
     assert.equal(await page.locator('#stopBtn').getAttribute('data-tip'), 'Load the speech model first.');
-    await page.locator('#stopBtn').click();
+    await page.locator('#stopBtn').click({ force: true });
     assert.equal(await page.locator('#runSources a').innerText(), 'Sample creator');
     assert.equal(await page.locator('#runSources a').getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await page.locator('#runSources a').getAttribute('target'), '_blank');
