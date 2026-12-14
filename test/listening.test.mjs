@@ -430,6 +430,40 @@ test("End & report: everything stops, and a microphone the browser grants after 
   assert.ok(worker.sent("stop").length >= 2);
 });
 
+test("Stop cancels a pending Listen before an engine switch; a late microphone cannot start speech", async () => {
+  const t = setup();
+  modelReady(t);
+  t.session.openManual();
+  const pending = t.session.pressListen();
+  t.session.stop();
+  t.session.pickEngine("browser");
+  const late = t.asks.mic.at(-1).give();
+  await pending;
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().listening, false);
+  assert.ok(late.tracks.every(track => track.stopped));
+  assert.equal(t.service.log.filter(([kind]) => kind === "start").length, 0);
+});
+
+test("a cancelled microphone grant cannot replace or stop a newer active microphone", async () => {
+  const t = setup();
+  modelReady(t);
+  const old = t.session.pressListen();
+  t.session.stop();
+  t.session.pickEngine("browser");
+  const current = t.session.pressMic();
+  const kept = t.asks.mic.at(-1).give();
+  await current;
+  t.session.open();
+  const late = t.asks.mic[0].give();
+  await old;
+  assert.ok(late.tracks.every(track => track.stopped));
+  assert.ok(kept.tracks.every(track => !track.stopped));
+  assert.equal(t.session.view().mic, true);
+  assert.equal(t.session.view().listening, true);
+  assert.equal(t.service.log.filter(([kind]) => kind === "start").length, 1);
+});
+
 test("every change is told to the page", async () => {
   const t = setup();
   const before = t.out.changes;

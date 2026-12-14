@@ -103,11 +103,13 @@ export function createListening({ media, openTap, newWorker, Recognition, create
     if (s.listening && s.engine === "local" && worker) worker.postMessage({ type: "audio", source, samples, rate }, [samples.buffer]);
   }
 
-  async function micOn() {
+  async function micOn(press) {
     const tap = await openTap(() => media.getUserMedia(MIC_ASK), (samples, rate) => heard("host", samples, rate));
+    if (press !== listenPress || ended) { tap.close(); return false; }
     micTap = tap;
     // The microphone can also end on its own (unplugged, or the permission taken back): it is shown at once.
     for (const track of tap.stream.getAudioTracks()) track.addEventListener("ended", () => { if (micTap === tap) act(micOff); });
+    return true;
   }
 
   function micOff() {
@@ -197,6 +199,15 @@ export function createListening({ media, openTap, newWorker, Recognition, create
     s.tabFailure = "";
   }
 
+  /** Cancel permission answers before releasing sound, so a late grant cannot start or replace a microphone. */
+  function stopListening() {
+    listenPress++;
+    micOff();
+    tabOff();
+    s.micBusy = false;
+    s.listen = { phase: "idle", error: "" };
+  }
+
   /** A tab can no longer be heard (the guest's answer, OBS, the browser's service): a shared or asked-for tab stops. */
   function dropTab(whenBusy) {
     tabWanted = false;
@@ -258,11 +269,13 @@ export function createListening({ media, openTap, newWorker, Recognition, create
     async pressMic() {
       if (s.micBusy) return;
       if (s.mic) { act(micOff); return; }
+      const press = ++listenPress;
       act(() => { s.micBusy = true; });
       try {
-        await micOn();
+        if (!await micOn(press)) return;
         act(() => { s.mic = true; s.micError = ""; s.micBusy = false; });
       } catch (error) {
+        if (press !== listenPress || ended) return;
         act(() => { s.mic = false; s.micError = error?.name || "error"; s.micBusy = false; });
       }
     },
@@ -293,9 +306,7 @@ export function createListening({ media, openTap, newWorker, Recognition, create
       if (s.micBusy || s.tabPhase === "busy" || s.listen.phase === "busy") return false;
       act(() => {
         tabWanted = tabWanted || s.tab;
-        micOff();
-        tabOff();
-        s.listen = { phase: "idle", error: "" };
+        stopListening();
       });
       return true;
     },
@@ -312,8 +323,9 @@ export function createListening({ media, openTap, newWorker, Recognition, create
         if (tabWanted && s.tabPhase !== "busy" && !tabView().off) sharing = shareTab();
       });
       try {
-        await micOn();
+        if (!await micOn(press)) return;
       } catch (error) {
+        if (press !== listenPress || ended) return;
         act(() => {
           s.micError = error?.name || "error";
           s.listen = { phase: "error", error: error?.name || "" };
@@ -334,13 +346,12 @@ export function createListening({ media, openTap, newWorker, Recognition, create
         startListening();
       });
     },
-    stop: () => act(micOff),
+    stop: () => act(stopListening),
     /** End & report: listening stops for good, the tab goes and is not asked for again. */
     end: () => act(() => {
       ended = true;
+      stopListening();
       tabWanted = false;
-      micOff();
-      tabOff();
     }),
   };
 }
