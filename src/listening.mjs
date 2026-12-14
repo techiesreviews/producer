@@ -288,6 +288,17 @@ export function createListening({ media, openTap, newWorker, Recognition, create
       s.listen = { phase: "idle", error: "" };
       startListening();
     }),
+    /** Open without listening only after outstanding browser permission choices are finished. */
+    openManual() {
+      if (s.micBusy || s.tabPhase === "busy" || s.listen.phase === "busy") return false;
+      act(() => {
+        tabWanted = tabWanted || s.tab;
+        micOff();
+        tabOff();
+        s.listen = { phase: "idle", error: "" };
+      });
+      return true;
+    },
     /** The listening sign's button: Stop while listening; else Listen, which asks for the microphone and the tab again. */
     async pressListen() {
       if (s.listen.phase === "busy") return;

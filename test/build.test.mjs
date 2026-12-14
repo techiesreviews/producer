@@ -44,9 +44,9 @@ test("the page is one self-contained file and asks for no outside file", () => {
   assert.doesNotMatch(html, /<script[^>]+src=/i);
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
   assert.doesNotMatch(html, /@import|url\((?!["']?data:)/);
-  // The only addresses in the page: the SVG namespace inside the icon's data address, and the Prompter's (TOOLS-464),
-  // written once (src/prompter-link.mjs), for its token and the tab one click opens.
-  assert.deepEqual([...html.matchAll(/https?:\/\/[^'"\s)]+/g)].map((m) => m[0]), ["http://www.w3.org/2000/svg", PROMPTER]);
+  // Literal addresses are pinned: SVG, two synthetic source-navigation examples, and the Prompter token/tab.
+  // Source anchors never add a fetch or widen connect-src (both are checked separately below).
+  assert.deepEqual([...html.matchAll(/https?:\/\/[^'"\s)]+/g)].map((m) => m[0]), ["http://www.w3.org/2000/svg", "https://example.com/first-steps", "https://example.com/one-year", PROMPTER]);
   assert.doesNotMatch(html, /<(img|iframe|object|embed|video|audio|source)\b/i);
   assert.ok(!html.includes("/*@") && !html.includes("<!--@"), "every build marker is replaced");
 });
@@ -88,7 +88,8 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
   // (no noopener) so the token goes to it by message.
   assert.deepEqual([...script.matchAll(/\bwindow\.open\([^)]*\)/g)].map((m) => m[0]), ["window.open(url, name)"]);
   assert.ok(script.includes("open: (url, name) => window.open(url, name)"), "the page passes the Prompter link its window.open as it is");
-  assert.doesNotMatch(script, /noopener|noreferrer/);
+  // Source navigation isolates its new tab. The Prompter's window.open remains unchanged above because it needs messaging.
+  assert.deepEqual([...script.matchAll(/rel: "[^"]*"/g)].map((m) => m[0]), ['rel: "noopener noreferrer"']);
   assert.match(script, /`\$\{PROMPTER_ORIGIN\}\/#producer`, "_blank"/);
 });
 

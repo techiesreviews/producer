@@ -1,0 +1,74 @@
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+
+const PLAN = 'Show: Sample desk\n2 Opening\n1. What matters?\nSource: Sample creator | https://example.com/watch?v=sample | A sample walkthrough. | Useful for this topic.\n7 Discussion\n2. What next?\nSource: Other source | https://example.org/ | Other summary. | Other reason.';
+
+export async function run({ browser, base, out }) {
+  const checks = [], screenshots = [];
+  for (const phone of [false, true]) for (const colorScheme of ['light', 'dark']) {
+    const name = `${phone ? 'phone' : 'desktop'}-${colorScheme}`;
+    const context = await browser.newContext({ viewport: { width: phone ? 390 : 1366, height: phone ? 844 : 900 }, colorScheme, ...(phone ? { isMobile: true, hasTouch: true } : {}) });
+    const page = await context.newPage();
+    const requests = [], errors = [];
+    page.on('request', r => requests.push(new URL(r.url()).pathname));
+    page.on('pageerror', e => errors.push(e.message));
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => { throw Error('Must not capture a microphone'); };
+      navigator.mediaDevices.getDisplayMedia = () => { throw Error('Must not share a screen'); };
+    });
+    await page.goto(base);
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    assert.equal(await page.locator('#manualBtn').getAttribute('aria-disabled'), 'true');
+    await page.locator('#planBtn').click();
+    await page.locator('#planIn').fill(PLAN);
+    assert.equal(await page.locator('#planBtn').innerText(), '2 points · 2 parts ✓');
+    await page.locator('#planIn').fill(PLAN.replace('A sample walkthrough.', '<img src=x onerror=alert(1)>'));
+    assert.equal(await page.locator('#runSources img').count(), 0);
+    assert.match(await page.locator('#runSources').textContent(), /<img src=x/);
+    await page.locator('#planIn').fill(PLAN);
+    await page.locator('#manualBtn').focus();
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#live').isVisible(), true);
+    assert.equal(await page.locator('#stopBtn').innerText(), 'Listen');
+    assert.equal(await page.locator('#runSources a').innerText(), 'Sample creator');
+    assert.equal(await page.locator('#runSources a').getAttribute('rel'), 'noopener noreferrer');
+    assert.equal(await page.locator('#runSources a').getAttribute('target'), '_blank');
+    assert.equal(await page.locator('#runSources a').getAttribute('href'), 'https://example.com/watch?v=sample');
+    // A user-opened source has no opener and receives no referrer; background loading never requests it.
+    await context.route('https://example.com/**', route => route.fulfill({ contentType: 'text/html', body: '<title>Sample source</title>' }));
+    const opened = context.waitForEvent('page');
+    await page.locator('#runSources a').focus();
+    await page.keyboard.press('Enter');
+    const popup = await opened;
+    await popup.waitForLoadState();
+    assert.deepEqual(await popup.evaluate(() => [window.opener === null, document.referrer]), [true, '']);
+    await popup.close();
+    await page.locator('#runBtn').click();
+    await page.clock.fastForward(30_000);
+    assert.equal(await page.locator('#clockTime').innerText(), '0:30');
+    assert.match(await page.locator('#runList [aria-current] .run__t').innerText(), /1:30 left/);
+    assert.match(await page.locator('#runList [aria-current] .run__name').innerText(), /2 min planned/);
+    assert.equal(await page.locator('#runList [data-s="next"] .run__name').innerText(), 'Discussion');
+    await page.locator('#runBtn').click();
+    assert.match(await page.locator('#clockDelta').innerText(), /−1:30/);
+    assert.equal(await page.locator('#runSources a').innerText(), 'Other source');
+    await page.clock.fastForward(520_000);
+    assert.match(await page.locator('#clockDelta').innerText(), /\+0:10/);
+    assert.match(await page.locator('#runList [aria-current] .run__t').innerText(), /1:40 over/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    const shot = join(out, `pacing-${name}.png`);
+    await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
+    await page.locator('#backBtn').click();
+    await page.locator('#manualBtn').click();
+    assert.equal(await page.locator('#clockTime').innerText(), '9:10');
+    await page.locator('#endBtn').click();
+    assert.equal(await page.locator('#report').isVisible(), true);
+    assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+    assert.deepEqual([...new Set(requests)], ['/']);
+    assert.deepEqual(errors, []);
+    checks.push(`${name}: paste sources, keyboard manual open, no audio/model, current/next/planned, elapsed/remaining, ahead/behind, setup return, report, no storage or outside requests`);
+    await context.close();
+  }
+  return { checks, screenshots };
+}

@@ -23,6 +23,10 @@ export const DEMO_SHOW = {
     { name: "The first year", minutes: 8 },
     { name: "Wrap-up", minutes: 4 },
   ],
+  sources: [
+    { part: 1, title: "Sample creator · First steps", url: "https://example.com/first-steps", summary: "A made-up walkthrough of a first release.", why: "An example source for the opening discussion." },
+    { part: 2, title: "Sample creator · One year later", url: "https://example.com/one-year", summary: "A made-up review of the first year.", why: "An example source for what changed." },
+  ],
   notes: "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong.",
 };
 

@@ -11,6 +11,26 @@
 /** The short example under the paste box: one line of each kind. */
 export const PLAN_EXAMPLE = ["Show: Techies Live", "Guest: Jane Doe", "10 Intro", "20 Her story", "1. How did it start?"];
 
+/** Source cards use a portable line under their part, with no markup or fetched previews. */
+export const SOURCE_LIMITS = { count: 30, title: 160, url: 2000, summary: 240, why: 240 };
+export function readSource(value, parts) {
+  if (!value || typeof value !== "object" || Array.isArray(value)
+    || Object.keys(value).some((k) => !["part", "title", "url", "summary", "why"].includes(k))
+    || !Number.isSafeInteger(value.part) || value.part < 1 || value.part > parts) return null;
+  const source = { part: value.part };
+  for (const key of ["title", "url", "summary", "why"]) {
+    const text = value[key];
+    if (typeof text !== "string" || !text.trim() || text.length > SOURCE_LIMITS[key] || /[|\u0000-\u001f\u007f]/.test(text)) return null;
+    source[key] = text.trim();
+  }
+  try {
+    if (!/^https:\/\//i.test(source.url) || source.url.includes("\\")) return null;
+    const url = new URL(source.url);
+    if (url.protocol !== "https:" || url.username || url.password || /\s/.test(source.url)) return null;
+  } catch { return null; }
+  return source;
+}
+
 const PLAN_NAMED = /^(show|guest)\s*:\s*(.*)$/i;
 const PLAN_BULLET = /^[-*•]\s+/;
 const PLAN_NUMBERED = /^(?:q?\d{1,3})\s*[.)]\s*(\S.*)$/i;
@@ -24,6 +44,7 @@ const PLAN_PART = /^([1-9]\d{0,2})\s*(?:minutes|minute|mins|min|m)?\.?\s+(\S.*)$
  */
 export function readPlan(text) {
   const plan = { ok: true, show: "", guest: "", parts: [], questions: [], questionParts: [] };
+  const sources = [];
   const under = []; // per question, the index of the last part above it (-1 for none)
   const lines = String(text).split(/\r?\n/);
   let any = false;
@@ -34,7 +55,13 @@ export function readPlan(text) {
     const named = line.match(PLAN_NAMED);
     const numbered = line.match(PLAN_NUMBERED);
     const part = line.match(PLAN_PART);
-    if (named && named[2].trim()) plan[named[1].toLowerCase()] = named[2].trim();
+    if (/^source:/i.test(line)) {
+      const fields = line.slice(line.indexOf(":") + 1).split("|").map((s) => s.trim());
+      const source = fields.length === 4 && readSource({ part: plan.parts.length, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, plan.parts.length);
+      if (!source || sources.length >= SOURCE_LIMITS.count) return { ok: false, line: i + 1, text: raw.trim() };
+      sources.push(source);
+    }
+    else if (named && named[2].trim()) plan[named[1].toLowerCase()] = named[2].trim();
     else if (numbered) { plan.questions.push(numbered[1].trim()); under.push(plan.parts.length - 1); }
     else if (part) plan.parts.push({ name: part[2].trim(), minutes: Number(part[1]) });
     else if (line.endsWith("?")) { plan.questions.push(line); under.push(plan.parts.length - 1); }
@@ -45,6 +72,7 @@ export function readPlan(text) {
   const grouped = new Set(under.filter((i) => i >= 0)).size >= 2;
   plan.questionParts = under.map((i) => (grouped && i >= 0 ? i : null));
   plan.questionUnder = under.map((i) => (i >= 0 ? i : null));
+  if (sources.length) plan.sources = sources;
   return plan;
 }
 

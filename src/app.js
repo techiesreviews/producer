@@ -339,6 +339,8 @@ function renderPlan() {
   }
   $("showLine").textContent = showLine(show.plan, { solo });
   done("sPlan", Boolean(show.plan));
+  renderManual(session.view());
+  renderRun();
   questions.setPlan(show.plan?.questions ?? []);
   renderCard();
 }
@@ -624,7 +626,10 @@ function renderRun() {
   const view = show.run.view(Date.now());
   view.rows.forEach((row, i) => {
     const item = runList.children[i];
-    const [, when, bar] = item.children;
+    const [name, when, bar] = item.children;
+    let planned = name.querySelector("small");
+    if (row.state === "now" && !planned) { planned = make("small", "run__planned", `${row.minutes} min planned`); name.append(planned); }
+    if (row.state !== "now") planned?.remove();
     item.dataset.s = row.state;
     if (row.state === "now") item.setAttribute("aria-current", "step"); else item.removeAttribute("aria-current");
     if (when.textContent !== row.text) when.textContent = row.text;
@@ -632,6 +637,7 @@ function renderRun() {
     bar.hidden = row.state !== "now";
     bar.firstChild.style.transform = `scaleX(${row.fill.toFixed(4)})`;
   });
+  renderSources(view);
   runs.toggleAttribute("data-finished", view.finished);
   runsMore.hidden = view.finished || view.rows.every((r) => ["now", "next"].includes(r.state));
   if (view.button) {
@@ -660,6 +666,24 @@ function renderRun() {
   }
   if (clock.dataset.tip !== tip) clock.dataset.tip = tip;
   renderFind(); // the search's "on now" follows the part on now
+}
+
+let drawnSources = "";
+function renderSources(view) {
+  const current = view.rows.findIndex((r) => r.state === (view.started ? "now" : "next"));
+  const sources = (show.plan?.sources ?? []).filter((s) => s.part === current + 1);
+  const key = JSON.stringify(sources);
+  if (key === drawnSources) return;
+  drawnSources = key;
+  const list = $("runSources");
+  list.hidden = !sources.length;
+  list.replaceChildren(...sources.map((s) => {
+    const row = make("li", "run-source");
+    const link = make("a", "", s.title);
+    Object.assign(link, { href: s.url, target: "_blank", rel: "noopener noreferrer" });
+    row.append(link, make("p", "", s.summary), make("p", "", s.why));
+    return row;
+  }));
 }
 
 runBtn.addEventListener("click", () => {
@@ -734,6 +758,7 @@ function agentShow() {
     questions: show.plan.questions.map((text, i) => ({ n: i + 1, text })),
     segments: show.plan.parts.map((part, i) => ({ title: part.name, plannedMinutes: part.minutes, ...(rows[i]?.state === "now" ? { live: true } : {}) })),
     ...(show.notes ? { notes: show.notes } : {}),
+    ...(show.plan.sources?.length ? { sources: show.plan.sources } : {}),
   };
 }
 
@@ -1264,6 +1289,7 @@ function renderListening(v) {
   done("sGuest", v.guest !== null);
   showSpeech(v);
   showSign(v);
+  renderManual(v);
   // Back to producer screen (the show runs while the setup shows) needs no microphone, tab or model: the top bar's Listen
   // starts listening again.
   // Only the guest's answer still counts then (the show type may change before Start).
@@ -1429,6 +1455,18 @@ function renderPhase(now) {
     chatList.scrollTop = chatList.scrollHeight; // chat that came during the setup: the newest messages in sight
   }
 }
+
+function renderManual(v) {
+  const reason = !show.plan ? "Paste a plan or load the demo show first."
+    : v.micBusy || v.tabPhase === "busy" || v.listen.phase === "busy" ? "Finish the browser's sound permission choice first." : "";
+  switchOff($("manualBtn"), reason);
+}
+switchOff($("manualBtn"), "Paste a plan or load the demo show first.");
+$("manualBtn").addEventListener("click", () => {
+  if (!pressed($("manualBtn")) || !show.plan) return;
+  if (!session.openManual()) return;
+  if (phase.open()) $("runBtn").focus();
+});
 
 goBtn.addEventListener("click", () => {
   if (!pressed(goBtn)) return;
