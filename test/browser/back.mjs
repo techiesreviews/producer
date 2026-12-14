@@ -25,12 +25,19 @@ const PLAN = ["Show: Back Test", "3 Intro", "1. The first point", "8 Main part",
 
 // Stand-ins: the microphone and the studio tab (quiet tones) and the speech worker (ready at once).
 function standIns() {
+  window.__backStreams = [];
+  const add = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function(type, fn, options) {
+    if (this.id === "manualBtn" && type === "click") window.__manualBackHandler = fn;
+    return add.call(this, type, fn, options);
+  };
   const tone = () => {
     const context = new AudioContext();
     const osc = context.createOscillator();
     const out = context.createMediaStreamDestination();
     osc.connect(out);
     osc.start();
+    window.__backStreams.push(out.stream);
     return out.stream;
   };
   navigator.mediaDevices.getUserMedia = async () => tone();
@@ -110,6 +117,15 @@ export async function run({ browser, base, out }) {
     assert.equal(await text("#goBtn"), "Back to producer screen", `${name}: the main button says where it goes`);
     assert.equal(await go.getAttribute("aria-disabled"), null, `${name}: and is on`);
     assert.match(await text("#listenTxt"), /Listening/, `${name}: still listening`);
+    assert.equal(await page.locator("#manualBtn").getAttribute("aria-disabled"), "true", `${name}: manual entry cannot stop an open show's sound`);
+    assert.match(await page.locator("#manualBtn").getAttribute("data-tip"), /Back to producer screen/);
+    await page.evaluate(() => {
+      if (typeof window.__manualBackHandler !== "function") throw Error("Manual handler not registered");
+      window.__manualBackHandler.call(document.querySelector("#manualBtn"), new MouseEvent("click"));
+    });
+    assert.equal(await visible("#setup"), true, `${name}: disabled manual handler leaves Setup open`);
+    assert.match(await text("#listenTxt"), /Listening/, `${name}: disabled manual handler preserves listening`);
+    assert.equal(await page.evaluate(() => window.__backStreams.every(s => s.getTracks().every(t => t.readyState === "live"))), true, `${name}: active sound tracks remain live`);
     // While the show runs, the speech choice stays as it is (a switch would stop speech to text behind the sign).
     const other = page.locator('#engineSeg [data-v="browser"]');
     if (phone) {
