@@ -26,6 +26,7 @@ const PLAN = ["Show: Back Test", "3 Intro", "1. The first point", "8 Main part",
 // Stand-ins: the microphone and the studio tab (quiet tones) and the speech worker (ready at once).
 function standIns() {
   window.__backStreams = [];
+  window.__backTabs = [];
   const add = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function(type, fn, options) {
     if (this.id === "manualBtn" && type === "click") window.__manualBackHandler = fn;
@@ -44,7 +45,9 @@ function standIns() {
   navigator.mediaDevices.getDisplayMedia = async () => {
     const video = document.createElement("canvas").captureStream(1).getVideoTracks()[0];
     video.getSettings = () => ({ displaySurface: "browser" });
-    return new MediaStream([video, ...tone().getAudioTracks()]);
+    const stream = new MediaStream([video, ...tone().getAudioTracks()]);
+    window.__backTabs.push(stream);
+    return stream;
   };
   const RealWorker = window.Worker;
   window.Worker = function Worker(url, options) {
@@ -192,6 +195,32 @@ export async function run({ browser, base, out }) {
     await tab.click();
     await page.waitForFunction(() => document.querySelector("#tabBtn").dataset.state === "ok");
     checks.push("a show type changed during the visit needs the guest's answer before Back to producer screen");
+    await context.close();
+  }
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(standIns);
+    await page.goto(base);
+    await page.locator('#modeSeg [data-v="guest"]').click();
+    await page.locator('#guestSeg button').first().click();
+    await page.locator('#planBtn').click();
+    await page.locator('#planIn').fill(PLAN);
+    await page.locator('#speechBtn').click();
+    await page.waitForFunction(() => document.querySelector('#speechBtn').dataset.state === 'ok');
+    await page.locator('#manualBtn').click();
+    await page.locator('#stopBtn').click();
+    await page.waitForFunction(() => document.querySelector('#listen').dataset.on === 'true');
+    assert.equal(await page.evaluate(() => window.__backTabs.length), 0);
+    assert.match(await page.locator('#listenTxt').getAttribute('data-tip'), /Setup/, 'first guest share instructions point to Setup');
+    await page.locator('#backBtn').click();
+    await page.locator('#tabBtn').click();
+    await page.waitForFunction(() => document.querySelector('#tabBtn').dataset.state === 'ok');
+    await page.locator('#goBtn').click();
+    assert.equal(await page.locator('#listenSrc').innerText(), 'host mic + guest tab');
+    assert.equal(await page.evaluate(() => window.__backTabs.length), 1);
+    assert.equal(await page.evaluate(() => window.__backTabs[0].getTracks().every(track => track.readyState === 'live')), true);
+    checks.push('guest manual rehearsal follows Setup instructions and shares its first tab; Back preserves both sound sources');
     await context.close();
   }
   return { checks, screenshots };

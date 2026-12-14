@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 
-const PLAN = 'Show: Sample desk\n2 Opening\n1. What matters?\nSource: Sample creator | https://example.com/watch?v=sample | A sample walkthrough. | Useful for this topic.\n7 Discussion\n2. What next?\nSource: Other source | https://example.org/ | Other summary. | Other reason.';
+const PLAN = 'Show: Sample desk\n2 Opening\n1. What matters?\nSource: AI | https://example.com/watch?v=sample | A sample walkthrough. | Useful for this topic.\n7 Discussion\n2. What next?\nSource: Other source | https://example.org/ | Other summary. | Other reason.';
 
 export async function run({ browser, base, out }) {
   const checks = [], screenshots = [];
@@ -36,7 +36,11 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator('#stopBtn').getAttribute('aria-disabled'), 'true');
     assert.equal(await page.locator('#stopBtn').getAttribute('data-tip'), 'Load the speech model first.');
     await page.locator('#stopBtn').click({ force: true });
-    assert.equal(await page.locator('#runSources a').innerText(), 'Sample creator');
+    assert.equal(await page.locator('#runSources a').innerText(), 'AI');
+    if (phone) {
+      const target = await page.locator('#runSources a').boundingBox();
+      assert.ok(target.width >= 44 && target.height >= 44, 'a two-letter source title has a 44px touch target');
+    }
     assert.equal(await page.locator('#runSources a').getAttribute('rel'), 'noopener noreferrer');
     assert.equal(await page.locator('#runSources a').getAttribute('target'), '_blank');
     assert.equal(await page.locator('#runSources a').getAttribute('href'), 'https://example.com/watch?v=sample');
@@ -149,6 +153,51 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator('#setup').isVisible(), true, 'model failure after a failed Listen returns to Setup');
     assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 1, share: 0 });
     checks.push('blocked microphone followed by model failure returns to Setup; one failed capture, no share');
+    await context.close();
+  }
+  {
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.addInitScript(() => {
+      window.__late = { starts: 0, stream: null, give: null };
+      navigator.mediaDevices.getUserMedia = () => new Promise(resolve => {
+        window.__late.give = () => {
+          const audio = new AudioContext();
+          const tone = audio.createOscillator();
+          const destination = audio.createMediaStreamDestination();
+          tone.connect(destination); tone.start();
+          window.__late.stream = destination.stream;
+          resolve(destination.stream);
+        };
+      });
+      navigator.mediaDevices.getDisplayMedia = () => { throw Error('Must not share'); };
+      window.SpeechRecognition = window.webkitSpeechRecognition = class {
+        start() { window.__late.starts++; }
+        abort() {}
+      };
+      window.Worker = class {
+        constructor() { this.listeners = []; window.__late.worker = this; }
+        addEventListener(type, fn) { if (type === 'message') this.listeners.push(fn); }
+        postMessage(message) { if (message.type === 'load') queueMicrotask(() => this.listeners.forEach(fn => fn({ data: { type: 'ready' } }))); }
+        terminate() {}
+      };
+    });
+    await page.goto(base);
+    await page.locator('#speechBtn').click();
+    await page.waitForFunction(() => document.querySelector('#speechBtn').dataset.state === 'ok');
+    await page.locator('#planBtn').click();
+    await page.locator('#planIn').fill(PLAN);
+    await page.locator('#manualBtn').click();
+    await page.locator('#stopBtn').click();
+    await page.waitForFunction(() => window.__late.give !== null);
+    await page.evaluate(() => window.__late.worker.listeners.forEach(fn => fn({ data: { type: 'error', reason: 'Failed during permission choice.' } })));
+    assert.equal(await page.locator('#setup').isVisible(), true);
+    await page.locator('#engineSeg [data-v="browser"]').click();
+    await page.evaluate(() => window.__late.give());
+    await page.waitForFunction(() => window.__late.starts > 0 || window.__late.stream.getTracks().every(track => track.readyState === 'ended'));
+    assert.equal(await page.evaluate(() => window.__late.starts), 0, 'cancelled late permission never starts browser recognition');
+    assert.equal(await page.evaluate(() => window.__late.stream.getTracks().every(track => track.readyState === 'ended')), true);
+    checks.push('model failure cancels pending microphone; browser-service switch and late grant never start hidden recognition');
     await context.close();
   }
   return { checks, screenshots };

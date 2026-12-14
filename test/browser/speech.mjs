@@ -380,7 +380,7 @@ async function twoVoices(browser, base, out) {
     await listening();
     await page.waitForFunction(() => document.querySelector("#tabBtn").dataset.state === "error");
     assert.equal(await text(page, "listenTxt"), "Listening · host mic", `races: ${mode}: listening goes on with the host's mic`);
-    assert.equal(await page.locator("#listenTxt").getAttribute("data-tip"), "Host mic only: the guest tab is not shared. Press Stop, then Listen to pick it again.", `races: ${mode}: the sign says how to get the tab`);
+    assert.equal(await page.locator("#listenTxt").getAttribute("data-tip"), "Host mic only: the guest tab is not shared. Open Setup and share the tab with sound.", `races: ${mode}: the sign says how to get the tab`);
     await stop.click();
   }
   await page.evaluate(() => { window.__watch.share = "tab"; });
@@ -765,7 +765,7 @@ export async function run({ playwright, base, dist, out }) {
     await page.evaluate(() => window.__watch.shares.at(-1).getTracks()[0].dispatchEvent(new Event("ended")));
     assert.equal(await text(page, "listenTxt"), "Listening · host mic", "a tab that ends by itself leaves the host's mic in the sign");
     assert.equal(await page.locator("#listen").getAttribute("data-on"), "true", "and listening goes on");
-    assert.equal(await page.locator("#listenTxt").getAttribute("data-tip"), "Host mic only: the guest tab is not shared. Press Stop, then Listen to pick it again.", "the tooltip says so, with the way back");
+    assert.equal(await page.locator("#listenTxt").getAttribute("data-tip"), "Host mic only: the guest tab is not shared. Open Setup and share the tab with sound.", "the tooltip says so, with the way back");
     assert.ok(await page.evaluate(() => window.__watch.shares.at(-1).getTracks().every((t) => t.readyState === "ended")), "its tracks are ended");
     await page.locator("#stopBtn").click();
     await page.locator("#stopBtn").click();
