@@ -90,6 +90,7 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
   assert.ok(script.includes("open: (url, name) => window.open(url, name)"), "the page passes the Prompter link its window.open as it is");
   // Source navigation isolates its new tab. The Prompter's window.open remains unchanged above because it needs messaging.
   assert.deepEqual([...script.matchAll(/rel: "[^"]*"/g)].map((m) => m[0]), ['rel: "noopener noreferrer"']);
+  assert.doesNotMatch(script.replace('rel: "noopener noreferrer"', ""), /noopener|noreferrer/, "only the source anchor may isolate its tab; Prompter keeps its messaging window");
   assert.match(script, /`\$\{PROMPTER_ORIGIN\}\/#producer`, "_blank"/);
 });
 

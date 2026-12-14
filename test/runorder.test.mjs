@@ -7,6 +7,14 @@ import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLi
 
 const MIN = 60_000;
 
+test("malformed source lines explain source fields instead of minutes and questions", () => {
+  const result = planButton(readPlan("5 Intro\nSource: Missing fields | https://example.com/"));
+  assert.equal(result.state, "error");
+  assert.match(result.tip, /Source:/);
+  assert.match(result.tip, /title.*HTTPS.*summary.*why/i);
+  assert.doesNotMatch(result.tip, /A part is minutes/);
+});
+
 test("a plan: Show and Guest lines, parts as minutes and a name, questions numbered or ending in ?", () => {
   const plan = readPlan(`
     Show: Techies Live

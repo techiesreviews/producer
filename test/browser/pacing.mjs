@@ -13,8 +13,9 @@ export async function run({ browser, base, out }) {
     page.on('request', r => requests.push(new URL(r.url()).pathname));
     page.on('pageerror', e => errors.push(e.message));
     await page.addInitScript(() => {
-      navigator.mediaDevices.getUserMedia = () => { throw Error('Must not capture a microphone'); };
-      navigator.mediaDevices.getDisplayMedia = () => { throw Error('Must not share a screen'); };
+      window.__capture = { microphone: 0, share: 0 };
+      navigator.mediaDevices.getUserMedia = () => { window.__capture.microphone++; throw Error('Must not capture a microphone'); };
+      navigator.mediaDevices.getDisplayMedia = () => { window.__capture.share++; throw Error('Must not share a screen'); };
     });
     await page.goto(base);
     await page.clock.install();
@@ -23,6 +24,7 @@ export async function run({ browser, base, out }) {
     await page.locator('#planBtn').click();
     await page.locator('#planIn').fill(PLAN);
     assert.equal(await page.locator('#planBtn').innerText(), '2 points · 2 parts ✓');
+    assert.equal(await page.locator('#manualBtn').getAttribute('data-tip'), null, 'valid input clears the disabled manual-open reason');
     await page.locator('#planIn').fill(PLAN.replace('A sample walkthrough.', '<img src=x onerror=alert(1)>'));
     assert.equal(await page.locator('#runSources img').count(), 0);
     assert.match(await page.locator('#runSources').textContent(), /<img src=x/);
@@ -68,9 +70,48 @@ export async function run({ browser, base, out }) {
     await page.locator('#endBtn').click();
     assert.equal(await page.locator('#report').isVisible(), true);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
+    assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 0, share: 0 });
     assert.deepEqual([...new Set(requests)], ['/']);
     assert.deepEqual(errors, []);
     checks.push(`${name}: paste sources, keyboard manual open, no audio/model, current/next/planned, elapsed/remaining, ahead/behind, setup return, report, no storage or outside requests`);
+    await context.close();
+  }
+  for (const missingMicrophone of [false, true]) {
+    const context = await browser.newContext({ viewport: { width: 1366, height: 900 } });
+    const page = await context.newPage();
+    await page.addInitScript((missing) => {
+      window.__capture = { microphone: 0, share: 0 };
+      navigator.mediaDevices.getUserMedia = missing ? undefined : () => { window.__capture.microphone++; throw Error('Must not capture a microphone'); };
+      navigator.mediaDevices.getDisplayMedia = () => { window.__capture.share++; throw Error('Must not share a screen'); };
+      window.Worker = class {
+        constructor() { this.listeners = []; window.__manualWorker = this; }
+        addEventListener(type, fn) { if (type === 'message') this.listeners.push(fn); }
+        postMessage() {}
+        terminate() {}
+      };
+    }, missingMicrophone);
+    await page.goto(base);
+    await page.clock.install();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await page.locator('#speechBtn').click();
+    await page.locator('#planBtn').click();
+    await page.locator('#planIn').fill(PLAN);
+    await page.locator('#manualBtn').click();
+    await page.locator('#runBtn').click();
+    await page.evaluate((missing) => {
+      const data = missing ? { type: 'ready' } : { type: 'error', reason: 'Download failed during silent rehearsal.' };
+      window.__manualWorker.listeners.forEach(fn => fn({ data }));
+    }, missingMicrophone);
+    assert.equal(await page.locator('#live').isVisible(), true, 'unused speech setup must not stop a manual show');
+    await page.clock.fastForward(1000);
+    assert.equal(await page.locator('#clockTime').innerText(), '0:01');
+    assert.equal(await page.locator('#stopBtn').getAttribute('aria-disabled'), 'true');
+    if (missingMicrophone) assert.match(await page.locator('#stopBtn').getAttribute('data-tip'), /does not let web pages use a microphone/);
+    await page.locator('#stopBtn').dispatchEvent('click');
+    assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 0, share: 0 });
+    const shot = join(out, missingMicrophone ? 'pacing-no-microphone.png' : 'pacing-unused-model-failed.png');
+    await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
+    checks.push(missingMicrophone ? 'ready model does not enable Listen without microphone support; zero capture/share calls' : 'unused speech download failure preserves manual show and advancing clock; zero capture/share calls');
     await context.close();
   }
   return { checks, screenshots };
