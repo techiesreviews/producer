@@ -538,6 +538,24 @@ for (const first of ["pressMic", "pressListen"]) for (const olderGrants of [true
   });
 }
 
+test("switching Microphone off cancels a pending Listen retry", async () => {
+  const t = setup();
+  modelReady(t);
+  const prepare = t.session.pressMic();
+  const previous = t.asks.mic[0].give();
+  await prepare;
+  const retry = t.session.pressListen();
+  await t.session.pressMic();
+  assert.ok(previous.tracks.every(track => track.stopped));
+  const late = t.asks.mic[1].give();
+  await retry;
+  assert.ok(late.tracks.every(track => track.stopped), "Microphone off must reject the pending permission answer");
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().listening, false);
+  assert.equal(t.session.view().listen.phase, "idle");
+  t.session.end();
+});
+
 for (const olderFirst of [true, false]) for (const finalAction of ["stop", "end"]) {
   test(`immediate Listen retry releases every microphone; older first ${olderFirst}, then ${finalAction}`, async () => {
     const t = setup();
