@@ -7,6 +7,77 @@ import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLi
 
 const MIN = 60_000;
 
+test("pasted source link errors retain their line and specific correction without exposing credentials", () => {
+  const good = "Source: Creator | https://example.com/ | Summary | Why";
+  for (const [url, correction] of [
+    ["https://example.com/a b", /encode spaces/i],
+    ["https://example.com/a\\b", /remove backslashes/i],
+    ["https://sample-user:never-echo-this@example.com/", /without a username or password/i],
+    ["http://example.com/", /use an HTTPS source URL/i],
+  ]) {
+    const bad = good.replace("https://example.com/", url);
+    for (const [cards, line] of [[[bad, good], 2], [[good, bad], 3]]) {
+      const result = planButton(readPlan(["5 Intro", ...cards].join("\n")));
+      assert.equal(result.state, "error");
+      assert.match(result.text, new RegExp(`line ${line}\\b`, "i"));
+      assert.match(result.tip, correction);
+      assert.doesNotMatch(result.text + result.tip, /sample-user|never-echo-this/);
+    }
+  }
+});
+
+test("a source before its part explains where to move it", () => {
+  const result = planButton(readPlan("Source: Creator | https://example.com/ | Summary | Why\n5 Intro"));
+  assert.match(result.text, /line 1\b/i);
+  assert.match(result.tip, /below a part/i);
+  assert.doesNotMatch(result.tip, /1 to 0/);
+});
+
+test("sources before a part retain field limits and link corrections", () => {
+  for (const [title, url, correction] of [
+    ["a".repeat(161), "https://example.com/", /title.*160.*characters/i],
+    ["Creator", "https://example.com/".padEnd(2001, "a"), /link.*2000.*characters/i],
+    ["Creator", "https://example.com/a b", /encode spaces/i],
+    ["Creator", "https://", /valid HTTPS/i],
+  ]) {
+    const result = planButton(readPlan(`Source: ${title} | ${url} | Summary | Why\n5 Intro`));
+    assert.equal(result.state, "error");
+    assert.match(result.text, /line 1\b/i);
+    assert.match(result.tip, correction);
+  }
+});
+
+test("an oversized source identifies its line when moved between two cards", () => {
+  const good = "Source: Creator | https://example.com/ | Summary | Why";
+  const bad = good.replace("Summary", "a".repeat(241));
+  for (const [cards, line] of [[[bad, good], 2], [[good, bad], 3]]) {
+    const result = planButton(readPlan(["5 Intro", ...cards].join("\n")));
+    assert.match(result.text, new RegExp(`line ${line}\\b`, "i"));
+    assert.match(result.tip, /summary.*240.*characters/i);
+  }
+});
+
+test("source field boundaries identify the oversized field and its character limit", () => {
+  for (const [field, index, limit, label] of [["title", 0, 160, "title"], ["url", 1, 2000, "link"], ["summary", 2, 240, "summary"], ["why", 3, 240, "why"]]) {
+    const fields = ["Creator", "https://example.com/", "Summary", "Why"];
+    fields[index] = field === "url" ? "https://example.com/".padEnd(limit, "a") : "a".repeat(limit);
+    const plan = () => readPlan(`5 Intro\nSource: ${fields.join(" | ")}`);
+    assert.equal(plan().ok, true, `${field} at its limit passes`);
+    fields[index] += "a";
+    const result = planButton(plan());
+    assert.equal(result.state, "error");
+    assert.match(result.tip, new RegExp(`${label}.*${limit}.*characters`, "i"));
+  }
+});
+
+test("malformed source lines explain source fields instead of minutes and questions", () => {
+  const result = planButton(readPlan("5 Intro\nSource: Missing fields | https://example.com/"));
+  assert.equal(result.state, "error");
+  assert.match(result.tip, /Source:/);
+  assert.match(result.tip, /title.*HTTPS.*summary.*why/i);
+  assert.doesNotMatch(result.tip, /A part is minutes/);
+});
+
 test("a plan: Show and Guest lines, parts as minutes and a name, questions numbered or ending in ?", () => {
   const plan = readPlan(`
     Show: Techies Live

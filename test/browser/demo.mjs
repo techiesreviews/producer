@@ -27,7 +27,8 @@ const VIEWS = [
 
 // The demo as the host's own plan text (what the plan box holds), and its words on the screen.
 const DEMO_TEXT = [
-  "Show: Demo – A small app's first year", "Guest: Demo Guest", "3 min Intro", "8 min The first year", "4 min Wrap-up",
+  "Show: Demo – A small app's first year", "Guest: Demo Guest", "3 min Intro", "Source: Sample creator · First steps | https://example.com/first-steps | A made-up walkthrough of a first release. | An example source for the opening discussion.",
+  "8 min The first year", "Source: Sample creator · One year later | https://example.com/one-year | A made-up review of the first year. | An example source for what changed.", "4 min Wrap-up",
   "1. What made you start building the app?", "2. What did the very first version do?", "3. Who was your first real user?", "4. What went wrong in the first month?",
   "5. How did you decide on the price?", "6. What did you try that nobody wanted?", "7. What would you do differently today?", "8. What is the next big step?",
 ].join("\n");

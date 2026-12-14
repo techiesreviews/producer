@@ -10,7 +10,7 @@ test("the sign names what is heard: the host's mic, plus the guest's tab when it
     chip: { text: "Guest ✓", ok: true, tip: "Your guest said yes to being listened to." },
   });
   const noTab = listeningSign({ listening: true, guest: "yes", tab: false });
-  assert.deepEqual([noTab.source, noTab.tip], ["host mic", "Host mic only: the guest tab is not shared. Press Stop, then Listen to pick it again."], "a yes without the tab says so, with the way back");
+  assert.deepEqual([noTab.source, noTab.tip], ["host mic", "Host mic only: the guest tab is not shared. Open Setup and share the tab with sound."], "a yes without the tab says so, with the way back");
   const cannot = listeningSign({ listening: true, guest: "yes", tab: false, noTab: "browser" });
   assert.deepEqual([cannot.source, cannot.tip], ["host mic", "Host mic only: this browser cannot share a tab's sound."], "in a browser that cannot, there is no way back to promise");
   const obs = listeningSign({ listening: true, guest: "yes", tab: false, noTab: "obs" });

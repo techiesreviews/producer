@@ -11,6 +11,32 @@
 /** The short example under the paste box: one line of each kind. */
 export const PLAN_EXAMPLE = ["Show: Techies Live", "Guest: Jane Doe", "10 Intro", "20 Her story", "1. How did it start?"];
 
+/** Source cards use a portable line under their part, with no markup or fetched previews. */
+export const SOURCE_LIMITS = { count: 30, title: 160, url: 2000, summary: 240, why: 240 };
+export function readSource(value, parts, onProblem = () => {}) {
+  const no = (reason, field) => { onProblem(reason, field); return null; };
+  if (!value || typeof value !== "object" || Array.isArray(value)) return no("Send a source object with part, title, URL, summary and why.");
+  if (Object.keys(value).some((k) => !["part", "title", "url", "summary", "why"].includes(k))) return no("Use only part, title, url, summary and why in each source.");
+  if (!Number.isSafeInteger(value.part) || value.part < 1 || value.part > parts) return no(`The source part must be a whole number from 1 to ${parts}.`);
+  const source = { part: value.part };
+  for (const key of ["title", "url", "summary", "why"]) {
+    const text = value[key];
+    if (typeof text !== "string" || !text.trim()) return no(`The source ${key} needs non-empty text.`);
+    if (text.length > SOURCE_LIMITS[key]) return no(`Keep the source ${key} within ${SOURCE_LIMITS[key]} characters.`, key);
+    if (/[|\u0000-\u001f\u007f]/.test(text)) return no(`The source ${key} must not contain pipes, line breaks or control characters.`);
+    source[key] = text.trim();
+  }
+  try {
+    if (!/^https:\/\//i.test(source.url)) return no("Use an HTTPS source URL.");
+    if (source.url.includes("\\")) return no("Remove backslashes from the source URL.");
+    const url = new URL(source.url);
+    if (url.username || url.password) return no("Use a source URL without a username or password.");
+    if (url.protocol !== "https:") return no("Use an HTTPS source URL.");
+    if (/\s/.test(source.url)) return no("Encode spaces in the source URL.");
+  } catch { return no("Use a valid HTTPS source URL."); }
+  return source;
+}
+
 const PLAN_NAMED = /^(show|guest)\s*:\s*(.*)$/i;
 const PLAN_BULLET = /^[-*•]\s+/;
 const PLAN_NUMBERED = /^(?:q?\d{1,3})\s*[.)]\s*(\S.*)$/i;
@@ -24,6 +50,7 @@ const PLAN_PART = /^([1-9]\d{0,2})\s*(?:minutes|minute|mins|min|m)?\.?\s+(\S.*)$
  */
 export function readPlan(text) {
   const plan = { ok: true, show: "", guest: "", parts: [], questions: [], questionParts: [] };
+  const sources = [];
   const under = []; // per question, the index of the last part above it (-1 for none)
   const lines = String(text).split(/\r?\n/);
   let any = false;
@@ -34,7 +61,23 @@ export function readPlan(text) {
     const named = line.match(PLAN_NAMED);
     const numbered = line.match(PLAN_NUMBERED);
     const part = line.match(PLAN_PART);
-    if (named && named[2].trim()) plan[named[1].toLowerCase()] = named[2].trim();
+    if (/^source:/i.test(line)) {
+      const fields = line.slice(line.indexOf(":") + 1).split("|").map((s) => s.trim());
+      let sourceProblem;
+      let sourceField;
+      // Check the fields before placement, so a misplaced source keeps its field-limit warning.
+      const sourcePart = plan.parts.length || 1;
+      const source = fields.length === 4 && readSource({ part: sourcePart, title: fields[0], url: fields[1], summary: fields[2], why: fields[3] }, sourcePart, (reason, field) => {
+        sourceProblem = reason;
+        sourceField = field;
+      });
+      if (source && !plan.parts.length) sourceProblem = "Place the source below a part in the run order.";
+      if (!source || !plan.parts.length || sources.length >= SOURCE_LIMITS.count) {
+        return { ok: false, line: i + 1, text: raw.trim(), source: true, ...(sourceProblem ? { sourceProblem } : {}), ...(sourceField ? { sourceField } : {}) };
+      }
+      sources.push(source);
+    }
+    else if (named && named[2].trim()) plan[named[1].toLowerCase()] = named[2].trim();
     else if (numbered) { plan.questions.push(numbered[1].trim()); under.push(plan.parts.length - 1); }
     else if (part) plan.parts.push({ name: part[2].trim(), minutes: Number(part[1]) });
     else if (line.endsWith("?")) { plan.questions.push(line); under.push(plan.parts.length - 1); }
@@ -45,6 +88,7 @@ export function readPlan(text) {
   const grouped = new Set(under.filter((i) => i >= 0)).size >= 2;
   plan.questionParts = under.map((i) => (grouped && i >= 0 ? i : null));
   plan.questionUnder = under.map((i) => (i >= 0 ? i : null));
+  if (sources.length) plan.sources = sources;
   return plan;
 }
 
@@ -59,6 +103,11 @@ export function planButton(plan, { solo = false } = {}) {
     return { state: "ok", text: `${what.join(" · ")} ✓`, tip: "Click to change the plan." };
   }
   if (plan.noParts) return { state: "error", text: "No parts with minutes", tip: `Add the run order, one part per line. ${PLAN_HOW}` };
+  if (plan.sourceField) {
+    const field = plan.sourceField === "url" ? "link" : plan.sourceField;
+    return { state: "error", text: `Source line ${plan.line}: ${field} too long`, tip: `Keep the source ${field} within ${SOURCE_LIMITS[plan.sourceField]} characters.` };
+  }
+  if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: plan.sourceProblem || `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
   if (plan.line) return { state: "error", text: `Line ${plan.line} not clear`, tip: `Line ${plan.line}: "${cutLine(plan.text)}". ${PLAN_HOW}` };
   return { state: null, text: "Paste it myself", tip: solo ? "Paste your show name, points and run order." : "Paste your show name, guest, questions and run order." };
 }

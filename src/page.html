@@ -113,6 +113,7 @@
         </li>
       </ol>
       <div class="setup__go">
+        <button class="tb" type="button" id="manualBtn">Open without listening</button>
         <button class="tb tb--big tb--primary" type="button" id="goBtn">Open producer screen</button>
       </div>
     </div>
@@ -156,6 +157,7 @@
         <span class="end"><button class="tb tb--quiet tb--small runs__more" type="button" id="runsMore" aria-expanded="false" aria-controls="runList">All</button><button class="tb tb--primary tb--small" type="button" id="runBtn">Start</button></span>
       </div>
       <ol class="runs__list" id="runList"></ol>
+      <ul class="run-sources" id="runSources" aria-label="Sources for current topic" hidden></ul>
     </section>
     <section class="panel chat" id="chat" aria-labelledby="chatTitle" hidden>
       <div class="panel__head"><h2 id="chatTitle">Viewer chat</h2>

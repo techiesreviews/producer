@@ -1,5 +1,6 @@
 // Both the Worker and page validate load_show with readLoad; the tool never changes consent or audio settings.
 import { readScript } from "./script-reader.mjs";
+import { readSource, SOURCE_LIMITS } from "./runorder.mjs";
 
 /** The agent has this long to answer the button (it may ask the host in the chat first); then the button says so. A show that comes later still lands. */
 export const LOAD_WAIT_MS = 180_000; // keep it in whole minutes: the button's reason counts them
@@ -10,7 +11,7 @@ export const LOAD_LIMITS = { show: 200, guest: 80, questions: 100, question: 300
  * shell argument takes 128 KB, and the show's other fields need the rest. */
 export const LOAD_SCRIPT_BYTES = 96 * 1024;
 
-const LOAD_FIELDS = ["show", "guest", "questions", "parts", "notes", "script"];
+const LOAD_FIELDS = ["show", "guest", "questions", "parts", "notes", "script", "sources"];
 const loadPlural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 /** One line of plain text: control characters and runs of space become one space. */
 const loadLine = (v) => v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
@@ -26,7 +27,7 @@ export function readLoad(args) {
   // The Worker's own 200 KB request limit refuses first, so here this guards the page; a plan this big never gets past the Worker.
   if (new TextEncoder().encode(JSON.stringify(args)).length > LOAD_MAX_BYTES) return no(`The plan is too big. Limit: ${LOAD_MAX_BYTES / 1024} KB.`);
   const extra = Object.keys(args).find((k) => !LOAD_FIELDS.includes(k));
-  if (extra !== undefined) return no(`Unknown field "${extra.slice(0, 40)}". This tool loads the show only: show, guest, questions, parts, notes and script. Guest consent, the microphone and tab sharing are the host's own clicks.`);
+  if (extra !== undefined) return no(`Unknown field "${extra.slice(0, 40)}". This tool loads the show only: show, guest, questions, parts, notes, script and sources. Guest consent, the microphone and tab sharing are the host's own clicks.`);
 
   const text = (name, max) => {
     const v = args[name];
@@ -90,14 +91,24 @@ export function readLoad(args) {
     if (!Number.isSafeInteger(p) || p < 1 || p > parts.length) return no(`Question ${i + 1}'s part must be a part's number, from 1 to ${parts.length}.`);
     if (i && p < partOf[i - 1]) return no(`Question ${i + 1} is in an earlier part than question ${i}. List the questions in show order.`);
   }
+  const sources = [];
+  if (args.sources !== undefined) {
+    if (!Array.isArray(args.sources) || args.sources.length > SOURCE_LIMITS.count) return no(`"sources" must be a list of at most ${SOURCE_LIMITS.count} source cards.`);
+    for (const [i, value] of args.sources.entries()) {
+      let problem = "";
+      const source = readSource(value, parts.length, (reason) => { problem = reason; });
+      if (!source) return no(`Source ${i + 1}: ${problem}`);
+      sources.push(source);
+    }
+  }
   const questionParts = partOf.map((p) => (withPart ? p - 1 : null));
-  return { ok: true, plan: { show: show.value, guest: guest.value, questions, parts, questionParts, notes: notes.value } };
+  return { ok: true, plan: { show: show.value, guest: guest.value, questions, parts, questionParts, notes: notes.value, ...(sources.length ? { sources } : {}) } };
 }
 
 /** A plan read by readLoad as the tool's arguments again (each question with its part's number when it has one): what the Worker hands the page, which reads it once more. */
 export function loadArgs(plan) {
   const questions = plan.questionParts.some((p) => p !== null) ? plan.questions.map((text, i) => ({ text, part: plan.questionParts[i] + 1 })) : plan.questions;
-  return { show: plan.show, guest: plan.guest, questions, parts: plan.parts, notes: plan.notes };
+  return { show: plan.show, guest: plan.guest, questions, parts: plan.parts, notes: plan.notes, ...(plan.sources?.length ? { sources: plan.sources } : {}) };
 }
 
 /**
@@ -107,14 +118,15 @@ export function loadArgs(plan) {
  */
 export function planText(plan) {
   const part = (p) => `${p.minutes} min ${p.name}`;
+  const sourceLines = (k) => (plan.sources ?? []).filter((s) => s.part === k + 1).map((s) => `Source: ${s.title} | ${s.url} | ${s.summary} | ${s.why}`);
   const ask = (q, i) => `${i + 1}. ${q}`;
   const under = plan.questionParts?.some((p) => p !== null);
   return [
     plan.show && `Show: ${plan.show}`,
     plan.guest && `Guest: ${plan.guest}`,
     ...(under
-      ? plan.parts.flatMap((p, k) => [part(p), ...plan.questions.flatMap((q, i) => (plan.questionParts[i] === k ? [ask(q, i)] : []))])
-      : [...plan.parts.map(part), ...plan.questions.map(ask)]),
+      ? plan.parts.flatMap((p, k) => [part(p), ...plan.questions.flatMap((q, i) => (plan.questionParts[i] === k ? [ask(q, i)] : [])), ...sourceLines(k)])
+      : [...plan.parts.flatMap((p, k) => [part(p), ...sourceLines(k)]), ...plan.questions.map(ask)]),
   ].filter(Boolean).join("\n");
 }
 

@@ -57,7 +57,7 @@ function hostOnly(noTab, tabBusy) {
   if (noTab === "browser") return "Host mic only: this browser cannot share a tab's sound.";
   if (noTab === "obs") return "Host mic only: OBS has no studio tab to share.";
   if (tabBusy) return "Host mic for now: waiting for the tab to be picked.";
-  return "Host mic only: the guest tab is not shared. Press Stop, then Listen to pick it again.";
+  return "Host mic only: the guest tab is not shared. Open Setup and share the tab with sound.";
 }
 
 /** Why a tab share failed, in the words for the button and its tooltip. `name` is the error's name. */

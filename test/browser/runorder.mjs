@@ -190,7 +190,7 @@ export async function run({ browser, base, out }) {
     const rows = page.locator("#runList .run");
     const states = () => rows.evaluateAll((els) => els.map((el) => el.dataset.s));
     const times = () => page.locator("#runList .run__t").allInnerTexts();
-    const visibleNames = () => rows.evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.querySelector(".run__name").textContent));
+    const visibleNames = () => rows.evaluateAll((els) => els.filter((el) => el.checkVisibility()).map((el) => el.querySelector(".run__name").firstChild.textContent));
     assert.equal(await page.locator("#runs").isVisible(), true, `${name}: the run order shows`);
     assert.equal(await text("runsTitle"), "Run order", `${name}: its heading`);
     assert.deepEqual([await text("clockTime"), await page.locator("#clockDelta").isVisible()], ["0:00", false], `${name}: the clock waits at 0:00`);
