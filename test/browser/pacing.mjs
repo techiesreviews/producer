@@ -65,7 +65,7 @@ export async function run({ browser, base, out }) {
     const shot = join(out, `pacing-${name}.png`);
     await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
     await page.locator('#backBtn').click();
-    await page.locator('#manualBtn').click();
+    await page.locator('#goBtn').click();
     assert.equal(await page.locator('#clockTime').innerText(), '9:10');
     await page.locator('#endBtn').click();
     assert.equal(await page.locator('#report').isVisible(), true);

@@ -1459,7 +1459,8 @@ function renderPhase(now) {
 }
 
 function renderManual(v) {
-  const reason = !show.plan ? "Paste a plan or load the demo show first."
+  const reason = phase.running() ? "The show is running: use Back to producer screen."
+    : !show.plan ? "Paste a plan or load the demo show first."
     : v.micBusy || v.tabPhase === "busy" || v.listen.phase === "busy" ? "Finish the browser's sound permission choice first." : "";
   switchOff($("manualBtn"), reason);
   if (!reason) {
@@ -1469,7 +1470,7 @@ function renderManual(v) {
 }
 switchOff($("manualBtn"), "Paste a plan or load the demo show first.");
 $("manualBtn").addEventListener("click", () => {
-  if (!pressed($("manualBtn")) || !show.plan) return;
+  if (phase.running() || !pressed($("manualBtn")) || !show.plan) return;
   if (!session.openManual()) return;
   if (phase.open()) $("runBtn").focus();
 });
