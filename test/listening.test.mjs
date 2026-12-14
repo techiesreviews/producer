@@ -465,3 +465,21 @@ test("picking the browser's service clears a tab error", async () => {
   t.session.pickEngine("browser");
   assert.deepEqual({ phase: t.session.view().tabPhase, problem: t.session.view().tabFailure }, { phase: "idle", problem: "" });
 });
+
+test('manual opening releases prepared sound and refuses while a permission answer is pending', async () => {
+  const t = setup();
+  const pending = t.session.pressMic();
+  assert.equal(t.session.openManual(), false);
+  t.asks.mic.at(-1).give();
+  await pending;
+  t.session.answerGuest('yes');
+  const sharing = t.session.pressTab();
+  t.asks.tab.at(-1).give();
+  await sharing;
+  assert.equal(t.session.openManual(), true);
+  assert.equal(t.session.view().mic, false);
+  assert.equal(t.session.view().tab, false);
+  assert.equal(t.session.view().listening, false);
+  assert.equal(t.session.view().guest, 'yes');
+  assert.ok(t.taps.every(tap => tap.closed));
+});

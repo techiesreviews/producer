@@ -26,8 +26,10 @@ test("the demo says plainly that it is a demo and names nobody real", () => {
   assert.match(DEMO_SHOW.show, /demo/i);
   assert.match(DEMO_SHOW.guest, /demo/i);
   assert.match(DEMO_SHOW.notes, /demo/i);
-  // No address, link or number a person could be reached by.
-  assert.doesNotMatch(JSON.stringify(DEMO_SHOW), /@|https?:|www\.|\d{5,}/i);
+  // Only reserved example addresses belong in the synthetic source cards.
+  for (const source of DEMO_SHOW.sources) assert.equal(new URL(source.url).hostname, "example.com");
+  const { sources, ...withoutSources } = DEMO_SHOW;
+  assert.doesNotMatch(JSON.stringify(withoutSources), /@|https?:|www\.|\d{5,}/i);
 });
 
 test("the demo button: ready, asking before it replaces a plan, loaded, off while the show clock runs", () => {

@@ -94,3 +94,36 @@ Send that link to the other person. It works until you press Ctrl+C or the time 
 - Checks: `scripts/agents/kit unit` (all of `test/*.test.mjs`; `test/speed.test.mjs` times the page's own share of a cue with a stand-in agent), `scripts/agents/kit specs` (the page in a real browser, desktop and phone, light and dark, and in Firefox; the cues suite hands the page lines and a pause and plays the agent; the questions suite plays the agent's answers on the Next question card; the back suite presses Setup on the producer screen and checks that the clock and the listening keep running and Back to producer screen brings it back as it was; the search suite types in the box over a 72-question plan and checks the matches by part, the pick on the card, Enter, Asked and Skip, and that nothing is sent or stored; the report suite plays a show to End & report, the agent's report, Copy and Save report, and checks that nothing of the show is left in the browser after the tab closes; the solo suite plays a solo show with the agent reading the chat: Show type, Connect Restream chat, the chat with Use, Answered and Skip, the agent's pick on the card, and the solo end report; the speech suite plays a recorded two-person clip, `test/fixtures/two-voices.wav`, as the microphone and checks the delay, the word errors, Stop and what is stored; the service suite puts a stand-in for the browser's speech service in place and checks the opt-in, the sign, Stop, failures and that nothing is requested or stored) and `scripts/agents/kit size`.
 
 Licence: MIT, see [LICENSE](LICENSE).
+
+## Rehearse a run order without listening
+
+Load the demo show or paste a plan in **Show, points & plan**, then press **Open without listening**.
+The existing screen opens with **Listen** switched off. **Start** starts the show clock; **Next part** advances the
+run order. **Said** and **Skip** advance the prepared points separately. The current part shows its planned
+minutes and time left (or time over). The clock shows elapsed time and the difference from the plan:
+negative means ahead, positive means behind. That difference includes completed parts and the current overrun;
+it does not guess whether the host has finished speaking. **End & report** shows the measured run order.
+
+A source card belongs under its part in the pasted plan:
+
+```text
+Show: Sample discussion
+2 Opening
+1. What should we try?
+Source: Sample creator | https://example.com/first-steps | A made-up walkthrough. | An example for this topic.
+7 Discussion
+2. What would we change?
+```
+
+Each `Source:` line has four fields separated by `|`: title, HTTPS link, short summary, and why it fits.
+Do not put pipes or line breaks inside a field. At most 30 source cards; title 160 characters, URL 2000,
+summary and reason 240 each. Links with embedded credentials are refused. Cards follow the current run-order
+part, or the first part before Start. Links open in separate tabs with no opener or referrer. Producer fetches
+no preview and adds no source host to its connection policy.
+
+The agent's existing `load_show` accepts optional `sources`: a list of `{ part, title, url, summary, why }`,
+where `part` counts from 1. `get_context` returns the cards. Their `Source:` lines survive copying the plan
+box into a local text file and pasting it into a fresh tab. Closing or reloading Producer still loses the show;
+keep that file yourself. This adds no server storage, automatic reload, new service or microphone permission.
+Listening remains a separate choice, using the existing setup and the host's own agent. Manual timer checks
+do not establish that an agent listened to or understood real audio.

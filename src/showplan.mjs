@@ -120,7 +120,7 @@ export function createShowPlan({ loadWaitMs = LOAD_WAIT_MS, demo = DEMO_SHOW, re
       const same = back.ok && back.show === got.plan.show && back.guest === got.plan.guest
         && JSON.stringify(back.parts) === JSON.stringify(got.plan.parts) && JSON.stringify(back.questions) === JSON.stringify(got.plan.questions)
         && (single || JSON.stringify(back.questionParts) === JSON.stringify(got.plan.questionParts));
-      if (!same) return refuse("That show could not be read back clearly. Use plain names and questions.");
+      if (!same || JSON.stringify(back.sources ?? []) !== JSON.stringify(got.plan.sources ?? [])) return refuse("That show could not be read back clearly. Use plain names and questions.");
       read(text);
       // Each question's part as the agent gave it, while the box holds its show unedited (the host's edit reads the text again).
       plan.plan.questionParts = got.plan.questionParts;
