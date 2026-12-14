@@ -1289,6 +1289,7 @@ function renderListening(v) {
   done("sGuest", v.guest !== null);
   showSpeech(v);
   showSign(v);
+  switchOff(stopBtn, v.listening ? "" : openBlocked({ ...v, mic: true, tabReady: true }));
   renderManual(v);
   // Back to producer screen (the show runs while the setup shows) needs no microphone, tab or model: the top bar's Listen
   // starts listening again.
@@ -1483,7 +1484,7 @@ $("backBtn").addEventListener("click", () => {
   if (phase.away()) $("setupTitle").focus();
 });
 
-stopBtn.addEventListener("click", () => session.pressListen());
+stopBtn.addEventListener("click", () => { if (pressed(stopBtn)) session.pressListen(); });
 // A solo show from the start (the show type's first choice): only the host's microphone is listened to.
 session.answerGuest("solo");
 renderMode();
