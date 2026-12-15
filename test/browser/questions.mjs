@@ -316,7 +316,7 @@ export async function run({ browser, base, out }) {
     // Nothing kept, nothing sent but the token request.
     const stored = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie, databases: (await indexedDB.databases()).length }));
     assert.deepEqual(stored, { local: 0, session: 0, cookie: "", databases: 0 }, `${name}: nothing stored`);
-    assert.deepEqual(requests, ["/", "/api/agent-token"], `${name}: only the page and the token request`);
+    assert.deepEqual(requests, ["/", "/api/restream/configuration", "/api/agent-token"], `${name}: only the page and the token request`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
     ok(`${name}: nothing stored, nothing sent`);
     await context.close();

@@ -28,6 +28,7 @@ export function restreamButton({ stream, link }) {
   const off = stream !== "restream" ? "Viewer chat works with Restream streams only. Wave.video does not share its chat with Producer." : "";
   if (off) return { text, off, state: null, tip: off };
   if (link.available === false) return { text: "Restream chat · not available yet", state: null, off: "Restream sign-in is not configured for this address yet.", tip: "" };
+  if (link.phase === "waiting" && link.reason) return { text: "Restream signed in · check live stream", state: "error", tip: `${link.reason} Press to disconnect.`, off: "" };
   const active = "Press to disconnect from Restream. Chat stays on this computer unless you turn on AI picks.";
   const states = {
     signing: ["Signing in to Restream…", "busy", "Finish sign-in in the Restream window. Press to cancel."],
@@ -37,7 +38,7 @@ export function restreamButton({ stream, link }) {
     reconnecting: ["Restream chat · reconnecting…", "busy", active],
     failed: ["Chat not connected · try again", "error", link.reason],
   };
-  const [label, state, tip] = states[link.phase] ?? [text, null, "Sign in to Restream to read viewer chat here. No AI needed. Nothing is stored."];
+  const [label, state, tip] = states[link.phase] ?? [text, null, link.reason || "Sign in to Restream to read viewer chat here. No AI needed. Nothing is stored."];
   return { text: label, state, tip, off: link.available === null ? "Checking Restream sign-in availability." : "" };
 }
 
@@ -91,9 +92,9 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
       if (!alive() || typeof data !== "string" || data.length > 32_768) return;
       let action; try { action = JSON.parse(data); } catch { return; }
       if (action?.action === "heartbeat") { heartbeat(); retry = 0; return; }
-      if (action?.action === "connection_info") {
+      if (action?.action === "connection_info" || action?.action === "connection_closed") {
         heartbeat();
-        if (action.payload?.status === "error") set("waiting", "A Restream destination is not connected. Check your live stream in Restream.");
+        if (action.payload?.status === "error" || action.action === "connection_closed") set("waiting", "A Restream destination is not connected. Check your live stream in Restream.");
         return;
       }
       const message = readRestreamEvent(data);
@@ -112,6 +113,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
     if (!value || typeof value.accessToken !== "string" || typeof value.refreshToken !== "string" || !Number.isFinite(value.expiresIn) || value.expiresIn < 60) throw Error("session");
     if (version !== epoch) { await revoke(value).catch(() => {}); return; }
     pair = value;
+    timers.clearTimeout(retryJob);
     timers.clearTimeout(refreshJob);
     refreshJob = timers.setTimeout(async () => {
       if (version !== epoch || !pair) return;

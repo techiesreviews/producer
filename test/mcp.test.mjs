@@ -7,6 +7,18 @@ import { NOT_OPEN, TOKEN_MAX_AGE_MS } from "../src/protocol.mjs";
 import { bearer, newToken } from "../src/token.mjs";
 
 const URL_ = "https://producer.techies.tools/mcp";
+
+test("consented direct viewer questions and session survive context and idle shaping", async () => {
+  const s = await setup({ hold: 1 });
+  const viewerChat = { session: "fixture-session", messages: [{ author: "Sample viewer", text: "How do we begin?", platform: "YouTube" }] };
+  s.page.viewerChat = viewerChat;
+  const context = await s.call("get_context");
+  assert.deepEqual(context.structuredContent.viewerChat, viewerChat);
+  assert.match(context.content[0].text, /fixture-session/);
+  const idle = await s.call("wait_for_cue", { seq: 0 });
+  assert.deepEqual(idle.structuredContent.viewerChat, viewerChat);
+  assert.match(idle.content[0].text, /Do not fetch/);
+});
 const open = { async limit() { return { success: true }; } };
 const SECRET = "a private sentence nobody may store";
 let nextId = 1;
@@ -738,7 +750,7 @@ test("post_chat: a bad message or an unknown field is refused with a plain reaso
 
 test("post_chat: the schema lists the message fields, a pick and the waiting and problem lines", async () => {
   const tool = TOOLS.find((t) => t.name === "post_chat");
-  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["messages", "waiting", "problem"]);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["chatSession", "messages", "waiting", "problem"]);
   assert.deepEqual(Object.keys(tool.inputSchema.properties.messages.items.properties), ["author", "platform", "text", "time", "question", "pick"]);
   assert.equal(tool.inputSchema.additionalProperties, false);
   assert.match(tool.description, /Restream/);

@@ -86,7 +86,7 @@ async function checkSetup(page, name, { phone, touch, chip, tabOff, service = tr
   const words = (await page.locator("#screen").innerText()).replace(/\s+/g, " ").trim();
   const label = await page.locator("#browserChip").innerText();
   assert.match(label, chip, `${name}: the browser chip names this browser`);
-  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Connect Restream chat 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
+  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet Read through my agent AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
   assert.equal(await page.locator(".step").count(), 8, `${name}: eight steps, one per feature that exists (the guest step hidden on a solo show)`);
   const options = page.locator("#streamSeg button");
   assert.deepEqual(await options.allInnerTexts(), STREAM, `${name}: the four choices`);
@@ -930,7 +930,7 @@ export async function run({ browser, playwright, base, out }) {
     assert.equal(await page.title(), "Producer", `${name}: title`);
 
     // The page asks for no outside file: its own document is the only request, and the browser reports no problem.
-    assert.deepEqual(requests, [`${base}/`], `${name}: only the page itself was requested`);
+    assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: only the page itself was requested`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
     ok(`${name}: loads, one request, no console problem`);
 
@@ -1010,7 +1010,7 @@ export async function run({ browser, playwright, base, out }) {
     screenshots.push(...await checkWays(page, name, out, { base, touch: Boolean(options.hasTouch), clipboard: true }));
     // The Prompter's token was asked for (from the stand-in) only on the two connections made with its switch on.
     const own = requests.filter((u) => !u.startsWith(PROMPTER));
-    assert.deepEqual(own, [`${base}/`, ...Array(7).fill(`${base}/api/agent-token`)], `${name}: besides the page, only this site's token was asked for (once per connection)`);
+    assert.deepEqual(own, [`${base}/`, `${base}/api/restream/configuration`, ...Array(7).fill(`${base}/api/agent-token`)], `${name}: besides the page, only this site's token was asked for (once per connection)`);
     assert.deepEqual(requests.filter((u) => u.startsWith(PROMPTER)), Array(2).fill(`${PROMPTER}/api/agent-token`), `${name}: and the Prompter's token, once per connection with the switch on`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation while connecting`);
     ok(`${name}: step 2 (copy the connect message, waiting, connected, Test with its seconds, Disconnect), by ${options.hasTouch ? "tap" : "mouse"} and keyboard`);
@@ -1526,7 +1526,7 @@ export async function run({ browser, playwright, base, out }) {
       page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
       await page.addInitScript(() => { document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`)); });
       assert.equal((await page.goto(`${base}/`)).status(), 200, `${name}: the page loads`);
-      assert.deepEqual(requests, [`${base}/`], `${name}: only the page itself was requested`);
+      assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: only the page itself was requested`);
       assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
       const bg = await paint(page, "body");
       assert.ok(colorScheme === "light" ? lightness(bg) > 0.9 : lightness(bg) < 0.1, `${name}: ${colorScheme} page (${bg})`);

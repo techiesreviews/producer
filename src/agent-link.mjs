@@ -28,7 +28,7 @@ const UNCONFIRMED_CHARS = 20_000;
  * post_report, chat(args) for post_chat; chatOn() says whether the agent reads the viewer chat now; asked(numbers) hears
  * the prepared questions the host used on the Prompter's strip (wait_for_cue's asked), once per call body.
  */
-export function createAgentLink({ net, onChange = () => {}, show = () => null, load = () => ({ error: "This page cannot load a show." }), report = () => ({ error: "There is no show to report on yet." }), chat = () => ({ error: "This page shows no viewer chat." }), chatOn = () => false, asked: usedAsked = () => {}, now = () => Date.now(), timers = globalThis }) {
+export function createAgentLink({ net, onChange = () => {}, show = () => null, load = () => ({ error: "This page cannot load a show." }), report = () => ({ error: "There is no show to report on yet." }), chat = () => ({ error: "This page shows no viewer chat." }), chatOn = () => false, chatContext = () => null, asked: usedAsked = () => {}, now = () => Date.now(), timers = globalThis }) {
   const link = { state: "off", failed: false, token: null, at: 0, test: { state: "idle" }, passed: false };
   let ws = null;
   let pending = null; // a token on its way
@@ -96,12 +96,14 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
     if (last.solo) result.solo = true;
     // Whether the agent reads the chat is the chat's state now, not when the cue was queued (the host may have switched it off).
     if (chatOn()) result.chatOn = true;
+    const viewerChat = chatContext();
+    if (viewerChat) result.viewerChat = viewerChat;
     reply(id, { result });
   }
 
   // Nothing new: idle, saying so when the agent reads the viewer chat, so it reads the chat on quiet stretches too (a
   // copied curl loop ends on it rather than waiting on).
-  const idle = (after) => ({ result: { idle: true, seq: after, ...(chatOn() ? { chatOn: true } : {}) } });
+  const idle = (after) => ({ result: { idle: true, seq: after, ...(chatOn() ? { chatOn: true } : {}), ...(chatContext() ? { viewerChat: chatContext() } : {}) } });
 
   function queue(item, test = false) {
     seq += 1;

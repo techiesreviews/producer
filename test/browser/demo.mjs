@@ -169,7 +169,7 @@ export async function run({ browser, base, out }) {
     assert.ok(contrast >= 4.5, `${name}: Demo loaded reads at ${contrast.toFixed(2)}:1`);
     const fits = await page.evaluate(() => { const b = document.querySelector("#demoBtn").getBoundingClientRect(); const c = document.querySelector("#sPlan").getBoundingClientRect(); return { sideways: document.documentElement.scrollWidth > window.innerWidth, inside: b.right <= c.right + 0.5 && b.left >= c.left - 0.5 }; });
     assert.deepEqual(fits, { sideways: false, inside: true }, `${name}: the button fits the screen and the step`);
-    assert.deepEqual(requests, ["/"], `${name}: loading the demo asked nobody (only the page itself was requested)`);
+    assert.deepEqual(requests, ["/", "/api/restream/configuration"], `${name}: only the page and its credential-free configuration check were requested`);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0], `${name}: nothing is stored`);
     assert.equal(await page.locator('#guestSeg [aria-pressed="true"]').count(), 0, `${name}: no Guest agreed answer was given`);
     assert.equal(await page.evaluate(() => window.__tracks.length), 0, `${name}: no microphone or tab was asked for`);
@@ -325,7 +325,7 @@ export async function run({ browser, base, out }) {
     ok(`${name}: End & report fills the demo's numbers, run order against real and questions not asked; the agent's report fills the rest`);
 
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0], `${name}: nothing was stored`);
-    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token"], `${name}: only the page and the agent's token were requested`);
+    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token", "/api/restream/configuration"], `${name}: only the page, local Restream availability and the agent's token were requested`);
     assert.deepEqual(problems, [], `${name}: no console errors, no page errors, no CSP violations`);
     ok(`${name}: nothing stored, only the page and the agent's token requested, no errors`);
     await context.close();

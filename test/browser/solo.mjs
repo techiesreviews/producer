@@ -166,9 +166,9 @@ export async function run({ browser, base, out }) {
     ok(`${name}: With a guest brings the guest step back, Solo show takes it away`);
 
     // ---- Viewer chat: switched off with its reason until an agent is connected, and with a stream that is not Restream.
-    assert.deepEqual(await button("#chatBtn"), { text: "i Connect Restream chat", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
+    assert.deepEqual(await button("#chatAgentBtn"), { text: "Read through my agent", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
     await press(page.locator('#streamSeg [data-v="obs"]'));
-    assert.equal((await button("#chatBtn")).tip, "Viewer chat works with Restream streams only.", `${name}: Restream only`);
+    assert.equal((await button("#chatAgentBtn")).tip, "Viewer chat works with Restream streams only.", `${name}: Restream only`);
     assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: not needed with OBS, so the step is done`);
     await press(page.locator('#streamSeg [data-v="restream"]'));
 
@@ -176,23 +176,23 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#connectBtn"));
     await page.waitForFunction(() => window.__relay.sockets.length === 1 && window.__relay.sockets[0].readyState === 1);
     await relayCall("get_context", {});
-    await page.waitForFunction(() => document.querySelector("#chatBtn").getAttribute("aria-disabled") === null);
-    const ready = await button("#chatBtn");
-    assert.deepEqual([ready.text, ready.state, ready.off], ["Connect Restream chat", null, null], `${name}: ready once the agent is connected`);
-    assert.match(ready.tip, /Claude Code reads your Restream chat with its own Restream connection/, `${name}: the tooltip says how`);
+    await page.waitForFunction(() => document.querySelector("#chatAgentBtn").getAttribute("aria-disabled") === null);
+    const ready = await button("#chatAgentBtn");
+    assert.deepEqual([ready.text, ready.state, ready.off], ["Read through my agent", null, null], `${name}: ready once the agent is connected`);
+    assert.match(ready.tip, /Your own agent reads chat through its Restream connection/, `${name}: the tooltip says how`);
     await shot("setup", "#sChat");
 
     // A press: the read_chat cue reaches the agent's wait; the button says it connects; the agent says no stream is live yet.
     await page.evaluate(() => { window.__wait = window.__relay.call("wait_for_cue", { seq: 0, holdMs: 25000 }); });
-    await press(page.locator("#chatBtn"));
+    await press(page.locator("#chatAgentBtn"));
     const cue = await page.evaluate(async () => (await window.__wait).result);
     assert.deepEqual([cue.cue, cue.transcript], ["read_chat", []], `${name}: the press sends the read_chat cue`);
-    assert.deepEqual(await button("#chatBtn"), { text: "Connecting chat…", state: "busy", off: null, tip: "Waiting for Claude Code to read your Restream chat." }, `${name}: Connecting chat… on the button`);
-    const busy = await paintedContrast(page.locator("#chatBtn"));
+    assert.deepEqual(await button("#chatAgentBtn"), { text: "Connecting chat…", state: "busy", off: null, tip: "Waiting for Claude Code to read your Restream chat." }, `${name}: Connecting chat… on the button`);
+    const busy = await paintedContrast(page.locator("#chatAgentBtn"));
     assert.ok(busy >= 4.5, `${name}: Connecting chat… reads at ${busy.toFixed(2)}:1`);
     const waited = await relayCall("post_chat", { messages: [], waiting: "no live stream yet" });
     assert.deepEqual(waited.result, { shown: 0 }, `${name}: the page takes the agent's waiting line`);
-    assert.equal(await text("#chatBtn"), "Chat · waiting for your live stream", `${name}: the button waits for the live stream`);
+    assert.equal(await text("#chatAgentBtn"), "Chat · waiting for your live stream", `${name}: the button waits for the live stream`);
     assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: the step is done while the agent watches for the stream`);
     ok(`${name}: Connect Restream chat: off with its reason, then ready, the read_chat cue, Connecting chat…, waiting for the live stream`);
 
@@ -212,14 +212,14 @@ export async function run({ browser, base, out }) {
     assert.match((await relayCall("post_chat", { messages: [] })).error, /switched it off/, `${name}: OBS ends the chat: the agent hears it is off`);
     assert.equal((await relayCall("get_context", {})).result.chatOn, undefined, `${name}: once the chat is off, get_context no longer says it is on`);
     await press(page.locator('#streamSeg [data-v="restream"]'));
-    assert.equal(await text("#chatBtn"), "Connect Restream chat", `${name}: back on Restream, ready to connect again`);
-    await press(page.locator("#chatBtn"));
-    assert.equal(await text("#chatBtn"), "Connecting chat…", `${name}: connecting again`);
+    assert.equal(await text("#chatAgentBtn"), "Read through my agent", `${name}: back on Restream, ready to connect again`);
+    await press(page.locator("#chatAgentBtn"));
+    assert.equal(await text("#chatAgentBtn"), "Connecting chat…", `${name}: connecting again`);
     const again = (await relayCall("wait_for_cue", { seq: 1, holdMs: 25000 })).result;
     assert.deepEqual([again.cue, again.seq], ["read_chat", 2], `${name}: the agent hears read_chat again`);
     // A viewer asks before the show starts: its time says so, not a show time.
     await relayCall("post_chat", { messages: [{ author: "Person 5", platform: "YouTube", text: "Is this the security stream?" }] });
-    assert.equal(await text("#chatBtn"), "Restream chat connected ✓", `${name}: connected`);
+    assert.equal(await text("#chatAgentBtn"), "Restream chat connected ✓", `${name}: connected`);
     ok(`${name}: another stream ends the chat; back on Restream it connects again`);
 
     // ---- The producer screen: the microphone, the speech model, open.
@@ -248,7 +248,7 @@ export async function run({ browser, base, out }) {
     const say = page.locator("#chatSay");
     assert.deepEqual([await say.getAttribute("aria-live"), await say.getAttribute("class"), await say.textContent()], ["polite", "sr", "2 new viewer questions · 3 open"], `${name}: one polite line for the new questions`);
     assert.deepEqual(posted.result, { shown: 4 }, `${name}: four messages shown`);
-    assert.equal(await text("#chatBtn"), "Restream chat connected ✓", `${name}: the setup's button reads connected`);
+    assert.equal(await text("#chatAgentBtn"), "Restream chat connected ✓", `${name}: the setup's button reads connected`);
     assert.deepEqual([await text("#chatState button"), await page.locator("#chatState button").getAttribute("data-state")], ["Restream chat connected ✓", "ok"], `${name}: the panel's own chat button shows the chat is connected (the setup is out of sight)`);
     const rows = await page.locator("#chatList .msg").evaluateAll((els) => els.map((el) => [el.querySelector(".msg__who").textContent, el.querySelector(".msg__x").textContent, el.hasAttribute("data-q"), [...el.querySelectorAll(".msg__act button:not([hidden])")].map((b) => b.textContent)]));
     assert.deepEqual(rows, [
@@ -380,7 +380,7 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#connectBtn"));
     await page.waitForFunction(() => window.__relay.sockets[0]?.readyState === 1);
     await page.evaluate(() => window.__relay.call("get_context"));
-    await press(page.locator("#chatBtn"));
+    await press(page.locator("#chatAgentBtn"));
     await page.evaluate(() => window.__relay.call("post_chat", { messages: [{ author: "Person 1", platform: "YouTube", text: "A viewer question?", pick: "fits the opening" }] }));
     await press(page.locator("#micBtn"));
     await page.waitForFunction(() => document.querySelector("#micBtn").dataset.state === "ok");
@@ -419,8 +419,8 @@ export async function run({ browser, base, out }) {
     await page.locator("#connectBtn").click();
     await page.waitForFunction(() => window.__relay.sockets.length === 1 && window.__relay.sockets[0].readyState === 1);
     await relayCall("get_context", {});
-    await page.waitForFunction(() => document.querySelector("#chatBtn").getAttribute("aria-disabled") === null);
-    await page.locator("#chatBtn").click();
+    await page.waitForFunction(() => document.querySelector("#chatAgentBtn").getAttribute("aria-disabled") === null);
+    await page.locator("#chatAgentBtn").click();
     await page.locator("#micBtn").click();
     await page.waitForFunction(() => document.querySelector("#micBtn").dataset.state === "ok");
     await page.locator("#speechBtn").click();
@@ -463,7 +463,7 @@ export async function run({ browser, base, out }) {
     await page.waitForFunction(() => document.querySelector("#speechBtn").dataset.state === "ok");
     await page.locator("#goBtn").tap();
     const button = page.locator("#chatState button");
-    assert.deepEqual([(await button.innerText()).replace(/\s+/g, " "), await button.getAttribute("aria-disabled"), await button.getAttribute("data-tip")], ["i Connect Restream chat", "true", "Your agent is not connected. The chat comes through your agent."], "no agent: the panel's button is off with its reason");
+    assert.deepEqual([(await button.innerText()).replace(/\s+/g, " "), await button.getAttribute("aria-disabled"), await button.getAttribute("data-tip")], ["i Restream chat · not available yet", "true", "Restream sign-in is not configured for this address yet."], "no agent: the panel's button is off with its reason");
     const words = await page.locator("#live").evaluate((el) => `${el.innerText} ${[...el.querySelectorAll("[data-tip]")].map((n) => n.dataset.tip).join(" ")}`);
     assert.doesNotMatch(words, /set ?up|step \d/i, "nothing on the producer screen points to the setup");
     const path = join(out, "solo-phone-no-agent.png");

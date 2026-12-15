@@ -1,0 +1,4 @@
+{
+  "suite": "restream",
+  "description": "Try missing configuration, synthetic sign-in, read-only chat without AI, manual Use and timer, reconnect, AI consent, disconnect and Wave.video in the actual page."
+}

@@ -7,6 +7,8 @@ import { createListening } from "./listening.mjs";
 import { clockText, PLAN_EXAMPLE, planButton, runPosition, showLine } from "./runorder.mjs";
 import { CUE, readReport } from "./protocol.mjs";
 import { chatButton, chatStampOf, createChat } from "./chat.mjs";
+import { createRestreamLink, restreamButton } from "./restream-link.mjs";
+import { DEMO_CHAT } from "./demo.mjs";
 import { createCues } from "./cues.mjs";
 import { createQuestions, isThinking, suggestButton, THINK_MS, thinkLight, turnsText } from "./questions.mjs";
 import { findQuestions, markWords } from "./find.mjs";
@@ -254,6 +256,7 @@ const agent = createAgentLink({
   report: reportFromAgent,
   chat: chatFromAgent,
   chatOn: () => chatReading(),
+  chatContext: () => agent.view().state === "on" ? viewers.aiContext() : null,
   // Prepared questions the host used on the Prompter's strip (TOOLS-347): they count as Asked, as the button does. A solo
   // show follows its own plan (the agent never moves "Your next point"), so it takes none.
   asked: (numbers) => { if (!solo && numbers.map((n) => questions.markAsked(n)).some(Boolean)) renderCard(); },
@@ -307,7 +310,7 @@ for (const [button, kind] of [[connectBtn, "paste"], [mcpBtn, "mcp"]]) {
 testBtn.addEventListener("click", () => agent.test());
 // Leaving or reloading the page ends the connection: the page keeps no token, so the old one is revoked rather than
 // left working for whoever holds the message.
-addEventListener("pagehide", () => { agent.disconnect(); prompter.disconnect(); });
+addEventListener("pagehide", () => { agent.disconnect(); prompter.disconnect(); chatOff(); });
 
 // Step 5 (with a guest only): the host's own answer for the guest. Nothing else sets it. A guest who said no, or a solo show, is never
 // listened to: a tab that was already shared stops, and Listen will not ask for it again (src/listening.mjs).
@@ -368,6 +371,12 @@ demoBtn.addEventListener("click", () => {
   if (show.pressDemo() === "loaded") {
     planIn.value = show.text;
     renderPlan();
+    if (streamName() === "restream" && viewers.view().phase === "off" && restream.view().phase === "off") {
+      chatMode = "demo";
+      viewers.directState("on");
+      for (const message of DEMO_CHAT) viewers.directMessage(message, chatStamp);
+      renderChatBtn(); renderChat();
+    }
   }
   renderDemo();
   renderLoad();
@@ -407,6 +416,30 @@ const chatState = $("chatState");
 const openChip = $("openChip");
 const qOnlyBtn = $("qOnlyBtn");
 const viewers = createChat({ onChange: () => { renderChatBtn(); renderChat(); } });
+const chatAgentBtn = $("chatAgentBtn");
+const chatAiSw = $("chatAiSw");
+let chatMode = "direct";
+const restream = createRestreamLink({
+  origin: location.origin,
+  open: () => window.open("about:blank", "_blank", "popup,width=520,height=720"),
+  net: {
+    async request(path, body) {
+      const response = await fetch(`/api/restream/${path}`, { method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", keepalive: path === "disconnect", signal: AbortSignal.timeout(12_000), ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+      if (!response.ok) throw Error("Restream request failed");
+      return response.json();
+    },
+    socket: (url) => new WebSocket(url),
+  },
+  onChange: (view) => {
+    if (chatMode === "direct") {
+      if (view.phase !== "off") viewers.directState(view.phase, view.reason);
+      if (view.phase === "failed") viewers.setPicks(false);
+      renderChatBtn(); renderChat(); renderCard();
+    }
+  },
+  onMessage: (message) => { if (chatMode !== "direct") return; viewers.directMessage(message, chatStamp); renderChat(); renderCard(); },
+});
+addEventListener("message", (event) => { void restream.callback(event); });
 /** The panel's own chat button during the show (the setup's button is out of sight there): connect, try again or disconnect. */
 const chatRetry = Object.assign(document.createElement("button"), { type: "button", className: "tb tb--small" });
 /** What the list waits for, beside the panel's button ("No messages yet", "No questions yet"), changed in place. */
@@ -422,7 +455,7 @@ const said = { seen: 0, at: -Infinity, timer: 0 };
 let questionsOnly = false;
 
 /** The agent reads the chat now (connected, or watching for the live stream): the cues and get_context say so. */
-const chatReading = () => ["on", "waiting"].includes(viewers.view().phase);
+const chatReading = () => chatMode === "agent" && ["on", "waiting"].includes(viewers.view().phase);
 
 /** The show time now ("12:03") once the clock runs, else "before": when a message came or was answered. */
 function chatTime() {
@@ -432,31 +465,58 @@ function chatTime() {
 
 function renderChatBtn() {
   const name = AGENT_WAYS[agentKey()].name;
-  const said = chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name });
+  const said = chatControl();
   label(chatBtn, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
   switchOff(chatBtn, said.off);
   const { phase: chatPhase } = viewers.view();
   done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting");
+  const legacy = chatButton({ stream: streamName(), agent: agent.view().state, chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
+  label(chatAgentBtn, chatMode === "agent" ? legacy.state : null, legacy.off || (chatMode === "agent" ? legacy.tip : "Your own agent reads chat through its Restream connection. This shares chat with your agent and its provider."), chatMode === "agent" ? legacy.text : "Read through my agent");
+  switchOff(chatAgentBtn, legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : ""));
+  chatAiSw.setAttribute("aria-checked", String(Boolean(viewers.aiContext())));
+  chatAiSw.dataset.tip = viewers.aiContext() ? "On: viewer questions and show context go to your connected agent. Press to stop AI picks." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
+  switchOff(chatAiSw, chatMode === "agent" ? "Your agent already reads this chat. Disconnect it to use direct Restream chat." : agent.view().state !== "on" ? "Connect your agent first. Viewer questions work without AI." : !["on", "waiting", "reconnecting"].includes(viewers.view().phase) ? "Connect viewer chat first." : "");
+  if (chatAiSw.getAttribute("aria-describedby") === "tip") tooltip.show(chatAiSw);
+}
+
+function chatControl() {
+  if (chatMode === "demo") return { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. Press to clear the demo chat.", off: "" };
+  if (chatMode === "agent") return chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
+  return restreamButton({ stream: streamName(), link: restream.view() });
 }
 
 /** Connect Restream chat (the setup's button, or the panel's own): connect, or disconnect a connected chat. */
 function pressChat(button) {
   if (button.getAttribute("aria-disabled") === "true") return;
-  const { phase: chatPhase } = viewers.view();
-  if (chatPhase === "asking") return; // the agent is on its way: the button says so
-  if (chatPhase === "on" || chatPhase === "waiting") chatOff();
-  // The request carries where the show is (the current point, a solo show), so the agent's first pick fits it at once.
-  else viewers.ask(AGENT_WAYS[agentKey()].name, () => agent.send({ cue: CUE.chat, transcript: [], ...cueContext() }));
+  if (chatMode === "agent") { pressAgentChat(); return; }
+  if (chatMode === "demo" || (chatMode === "agent" && viewers.view().phase !== "off") || !["off", "failed"].includes(restream.view().phase)) chatOff();
+  else { viewers.disconnect({ clear: true }); chatMode = "direct"; void restream.connect(); }
   renderChatBtn();
   renderChat();
 }
 chatBtn.addEventListener("click", () => pressChat(chatBtn));
 chatRetry.addEventListener("click", () => pressChat(chatRetry));
+function pressAgentChat() {
+  if (chatAgentBtn.getAttribute("aria-disabled") === "true") return;
+  const legacy = chatMode === "agent";
+  if (legacy && ["on", "waiting", "asking"].includes(viewers.view().phase)) { viewers.disconnect(); agent.unsend(CUE.chat); renderCard(); }
+  else { if (!legacy) chatOff(); chatMode = "agent"; viewers.ask(AGENT_WAYS[agentKey()].name, () => agent.send({ cue: CUE.chat, transcript: [], ...cueContext() })); }
+  renderChatBtn(); renderChat();
+}
+chatAgentBtn.addEventListener("click", pressAgentChat);
+chatAiSw.addEventListener("click", () => {
+  if (chatAiSw.getAttribute("aria-disabled") === "true") return;
+  viewers.setPicks(!viewers.aiContext());
+  renderChatBtn(); renderChat(); renderCard();
+});
 
 /** The chat goes off: a request the agent has not picked up yet is taken back, so it never hears one the page then refuses. */
-function chatOff() {
-  viewers.disconnect();
+function chatOff(keep = false) {
+  void restream.disconnect();
+  viewers.disconnect({ clear: !keep });
+  chatMode = "direct";
   agent.unsend(CUE.chat);
+  renderCard();
 }
 
 function chatStamp(m) {
@@ -564,7 +624,7 @@ function renderChat() {
   let key = "";
   if (!restream) [state, key] = [[offMark(), "Restream streams only"], "obs"];
   else {
-    const said = chatButton({ stream: streamName(), agent: link, chat: v, name: AGENT_WAYS[agentKey()].name, inPanel: true });
+    const said = chatControl();
     label(chatRetry, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
     switchOff(chatRetry, said.off);
     chatNote.textContent = v.phase === "on" && !v.messages.length ? "No messages yet" : questionsOnly && v.messages.length && !v.messages.some((m) => m.q) ? "No questions yet" : "";
@@ -595,6 +655,7 @@ qOnlyBtn.addEventListener("click", () => {
   chatList.scrollTop = chatList.scrollHeight;
 });
 renderChatBtn();
+queueMicrotask(() => { void restream.configuration(); });
 
 const runs = $("runs");
 const runList = $("runList");
@@ -755,6 +816,7 @@ function agentShow() {
     showTitle: show.plan.show,
     ...(solo ? { solo: true } : { guestName: show.plan.guest }),
     ...(chatReading() ? { chatOn: true } : {}),
+    ...(viewers.aiContext() && agent.view().state === "on" ? { viewerChat: viewers.aiContext() } : {}),
     questions: show.plan.questions.map((text, i) => ({ n: i + 1, text })),
     segments: show.plan.parts.map((part, i) => ({ title: part.name, plannedMinutes: part.minutes, ...(rows[i]?.state === "now" ? { live: true } : {}) })),
     ...(show.notes ? { notes: show.notes } : {}),
@@ -1511,7 +1573,7 @@ endBtn.addEventListener("click", () => {
   ending.run = show.run ? show.run.view(now) : null;
   session.end();
   // The chat stops with the show: what came is kept for the report, and the agent hears the chat is off.
-  chatOff();
+  chatOff(true);
   renderChatBtn();
   const name = AGENT_WAYS[agentKey()].name;
   // A connected agent whose loop went quiet takes the end cue too, and is waited for the same time.
