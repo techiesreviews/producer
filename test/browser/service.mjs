@@ -214,7 +214,7 @@ async function one(browser, base, out, [name, options]) {
   assert.equal((await sessions(page)).at(-1).at(-1).type, "abort", `${name}: no service session is left running`);
 
   // Up to here no request left the page but the page itself.
-  assert.deepEqual(requests, [`${base}/`], `${name}: no request but the page itself while it listened through the service`);
+  assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: no request but the page itself while it listened through the service`);
 
   // The model failing to load while the page listens through the service must not touch that listening: the model is
   // not what turns the speech into text now. (Pressing load starts the model's worker; its manifest is held back, then
@@ -253,7 +253,7 @@ async function one(browser, base, out, [name, options]) {
   await page.evaluate(() => { window.__service.failStart = false; });
 
   // Nothing went out, nothing is kept, nothing plays.
-  assert.deepEqual(requests.filter((u) => !u.startsWith(`${base}/speech/`)), [`${base}/`], `${name}: no request but the page, apart from the model's own files from this site`);
+  assert.deepEqual(requests.filter((u) => !u.startsWith(`${base}/speech/`)), [`${base}/`, `${base}/api/restream/configuration`], `${name}: no request but the page, apart from the model's own files from this site`);
   assert.deepEqual(requests.filter((u) => u.startsWith(`${base}/speech/`) && !/\/speech\/(worker|lanes|resample|repeat|segmenter)\.mjs$|\/speech\/manifest\.json$/.test(u)), [], `${name}: and those are only its scripts and its manifest`);
   assert.equal(await page.evaluate(() => window.__watch.speakers), 0, `${name}: nothing is joined to the speakers`);
   const kept = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie, databases: (await indexedDB.databases()).length, caches: (await caches.keys()).length }));

@@ -9,7 +9,7 @@ export const CHAT_LIMITS = { messages: 50, author: 60, platform: 30, text: 500, 
 export const CHAT_WAIT_MS = 120_000;
 /** Messages kept in memory at most: past it the oldest plain message goes for each new one; questions always stay. */
 const CHAT_KEPT = 2000;
-const CHAT_FIELDS = ["messages", "waiting", "problem"];
+const CHAT_FIELDS = ["messages", "waiting", "problem", "chatSession"];
 const CHAT_MESSAGE_FIELDS = ["author", "platform", "text", "time", "question", "pick"];
 
 const chatLine = (v) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
@@ -26,6 +26,7 @@ export function readChat(args) {
   if (!args || typeof args !== "object" || Array.isArray(args)) return no("Send the chat as { messages: [{ author, platform, text, time, question, pick }] }.");
   const extra = Object.keys(args).find((k) => !CHAT_FIELDS.includes(k));
   if (extra) return no(`"${extra}" is not a ${TOOL.chat} field. Use messages, waiting or problem.`);
+  if (args.chatSession !== undefined && !/^[\w-]{1,80}$/.test(args.chatSession)) return no("Send the current chatSession from the page.");
   for (const k of ["waiting", "problem"]) {
     if (args[k] !== undefined && !chatFits(args[k], CHAT_LIMITS.note)) return no(`"${k}" is one short line, at most ${CHAT_LIMITS.note} characters.`);
   }
@@ -52,7 +53,7 @@ export function readChat(args) {
     });
   }
   const notes = Object.fromEntries(["waiting", "problem"].filter((k) => args[k] !== undefined).map((k) => [k, chatLine(args[k])]));
-  return { ok: true, chat: { messages, ...notes } };
+  return { ok: true, chat: { messages, ...notes, ...(args.chatSession !== undefined ? { chatSession: args.chatSession } : {}) } };
 }
 
 /** A full ISO 8601 time with its zone, as Restream gives it ("2026-12-01T19:01:00Z"); anything else is not read as a time. */
@@ -93,13 +94,16 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   let card = null; // the id of the question on the card
   let pickSeq = 0;
   let doneSeq = 0;
+  let direct = false;
+  let consent = "";
 
   const find = (id) => messages.find((m) => m.id === id) ?? null;
   const stopTimer = () => timers.clearTimeout(link.timer);
   const failed = (reason) => { stopTimer(); Object.assign(link, { phase: "failed", reason, note: "" }); };
 
+  const messageKey = (m) => `${m.author}\n${m.platform ?? ""}\n${m.time ?? ""}\n${m.text}`.toLowerCase();
   function add(m, stamp) {
-    const key = `${m.author}\n${m.platform ?? ""}\n${m.time ?? ""}\n${m.text}`.toLowerCase();
+    const key = messageKey(m);
     let got = byKey.get(key);
     const question = m.question ?? (got ? got.q : chatIsQuestion(m.text));
     if (!got) {
@@ -108,7 +112,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
         const old = messages.findIndex((x) => !x.q);
         if (old >= 0) byKey.delete(messages.splice(old, 1)[0].key);
       }
-      got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, at: typeof stamp === "function" ? stamp(m) : stamp, q: false, s: "", doneAt: "", done: 0, pick: "", picked: 0 };
+      got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q: false, s: "", doneAt: "", done: 0, pick: "", picked: 0 };
       messages.push(got);
       byKey.set(key, got);
     }
@@ -123,9 +127,27 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   }
 
   return {
+    directState(phase, reason = "") {
+      direct = true; stopTimer();
+      Object.assign(link, { phase, reason, name: "Restream", asked: true });
+    },
+    directMessage(message, at = "") {
+      if (!direct || link.phase === "off") return;
+      add(message, at);
+      link.phase = "on";
+    },
+    setPicks(yes) {
+      consent = yes ? crypto.randomUUID() : "";
+      for (const m of messages) m.pick = "";
+    },
+    aiContext() {
+      if (!direct || !consent || !["on", "waiting", "reconnecting"].includes(link.phase)) return null;
+      return { session: consent, messages: messages.filter((m) => m.q && m.s === "open").slice(-20).map((m) => ({ author: m.who, text: m.text, ...(m.where ? { platform: m.where } : {}), ...(m.time ? { time: m.time } : {}) })) };
+    },
     ask(name, send) {
       if (link.phase === "asking" || link.phase === "on" || link.phase === "waiting") return false;
       if (!send()) return false;
+      direct = false; consent = "";
       stopTimer();
       Object.assign(link, { phase: "asking", name, reason: "", note: "", asked: true });
       link.timer = timers.setTimeout(() => {
@@ -141,6 +163,15 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       const read = readChat(args);
       if (!read.ok) return { error: read.reason };
       const { messages: list, waiting, problem } = read.chat;
+      if (direct) {
+        if (!consent || read.chat.chatSession !== consent || !["on", "waiting", "reconnecting"].includes(link.phase)) return { error: "AI picks are off, or this answer belongs to an earlier chat session." };
+        if (waiting || problem || list.some((m) => !byKey.has(messageKey(m)))) return { error: "Pick only a viewer question already supplied by Producer. Do not retrieve or add chat." };
+        for (const m of list) {
+          const known = byKey.get(messageKey(m));
+          if (known.q && m.pick) add({ ...m, question: true }, at);
+        }
+        return { result: { shown: list.length } };
+      }
       if (problem) {
         failed(problem);
         return { result: { shown: 0 } };
@@ -153,12 +184,19 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       return { result: { shown } };
     },
 
-    disconnect() {
+    disconnect({ clear = false } = {}) {
       stopTimer();
+      consent = "";
+      for (const m of messages) m.pick = "";
+      if (clear) { messages.length = 0; byKey.clear(); card = null; }
       Object.assign(link, { phase: "off", reason: "", note: "" });
     },
 
     agentLink(state, name) {
+      if (direct) {
+        if (state !== "on" && state !== "waiting") { consent = ""; for (const m of messages) m.pick = ""; }
+        return;
+      }
       if (state === "on" || link.phase === "off" || link.phase === "failed") return;
       // A quiet loop may come back: the chat waits for it. A gone agent ends the chat.
       if (state === "off") failed(`${name || link.name} disconnected, so the chat stopped. Connect your agent, then try again.`);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createRestreamLink, readRestreamEvent } from "../src/restream-link.mjs";
+import { createRestreamLink, readRestreamEvent, restreamButton } from "../src/restream-link.mjs";
 
 const origin = "https://producer.techies.tools";
 const event = (text = "What should we try?", extra = {}) => JSON.stringify({ action: "event", timestamp: 1797350000, payload: { connectionIdentifier: "youtube:fixture", eventIdentifier: "not-unique", eventSourceId: 13, eventTypeId: 5, eventPayload: { author: { displayName: "Sample viewer" }, liveChatMessageId: "fixture-message", text }, ...extra } });
@@ -28,6 +28,18 @@ test("only documented text events render; unknown, invalid, oversized, private e
   assert.equal(readRestreamEvent(event()).author, "Sample viewer");
   assert.equal(readRestreamEvent(event()).platform, "YouTube");
   for (const raw of ["bad JSON", "null", event("x", { eventTypeId: 999 }), event("x", { eventSourceId: 999 }), event("x".repeat(501)), JSON.stringify({ action: "reply_created", payload: { text: "ignored" } }), event("x", { eventSourceId: 2, eventTypeId: 4, eventPayload: { text: "secret", contentModifiers: { whisper: true } } })]) assert.equal(readRestreamEvent(raw), null);
+});
+
+test("failed revocation and destination problems remain on their control", async () => {
+  const f = fixture(); await f.connect();
+  f.net.request = async () => { throw Error("sensitive detail"); };
+  await f.link.disconnect();
+  const control = restreamButton({ stream: "restream", link: f.link.view() });
+  assert.match(control.tip, /could not confirm sign-out/);
+  assert.equal(f.jobs.size, 0);
+  const destination = restreamButton({ stream: "restream", link: { phase: "waiting", available: true, reason: "Check the destination in Restream." } });
+  assert.equal(destination.state, "error");
+  assert.match(destination.tip, /Check the destination/);
 });
 
 test("popup origin/source/state checks, denial, single use and expiry precede exchange", async () => {
@@ -84,10 +96,10 @@ test("token rotation closes old socket; disconnect clears timers/tokens; late ex
   const original = late.net.request;
   late.net.request = (path, body) => path === "exchange" ? new Promise((resolve) => { finish = resolve; }) : original(path, body);
   const pending = late.callback(); await late.link.disconnect();
-  finish({ accessToken: "fixture-late", refreshToken: "fixture-late-refresh", expiresIn: 3600 }); await pending;
+  finish({ accessToken: "fixture-late", refreshToken: "fixture-late-r", expiresIn: 3600 }); await pending;
   assert.equal(late.link.view().phase, "off");
   assert.equal(late.sockets.length, 0);
-  assert.equal(late.calls.at(-1).body.refreshToken, "fixture-late-refresh");
+  assert.equal(late.calls.at(-1).body.refreshToken, "fixture-late-r");
 });
 
 test("reconnect is bounded; heartbeat loss reconnects; refresh failure drops credentials", async () => {

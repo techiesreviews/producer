@@ -6,6 +6,35 @@ import assert from "node:assert/strict";
 import { fakeTimers } from "./fakes.mjs";
 import { CHAT_LIMITS, CHAT_WAIT_MS, chatButton, chatStampOf, createChat, readChat } from "../src/chat.mjs";
 
+test("direct chat works without AI; consent binds picks to a session and known messages", () => {
+  const chat = createChat();
+  chat.directState("waiting");
+  chat.directMessage({ author: "Sample viewer", text: "How would you start?", platform: "YouTube", time: "2026-12-15T19:00:00Z" });
+  assert.equal(chat.view().messages.length, 1);
+  assert.equal(chat.aiContext(), null);
+  const message = { author: "Sample viewer", text: "How would you start?", platform: "YouTube", time: "2026-12-15T19:00:00Z", pick: "Fits the opening" };
+  assert.ok(chat.agentPost({ messages: [message] }).error);
+  chat.setPicks(true);
+  const first = chat.aiContext();
+  assert.equal(first.messages.length, 1);
+  assert.ok(chat.agentPost({ chatSession: "old-session", messages: [message] }).error);
+  assert.ok(chat.agentPost({ chatSession: first.session, messages: [{ ...message, text: "Invented question?" }] }).error);
+  assert.equal(chat.agentPost({ chatSession: first.session, messages: [message] }).result.shown, 1);
+  assert.equal(chat.view().pick.text, message.text);
+  chat.setPicks(false);
+  assert.equal(chat.view().pick, null);
+  assert.ok(chat.agentPost({ chatSession: first.session, messages: [message] }).error);
+  chat.setPicks(true);
+  assert.notEqual(chat.aiContext().session, first.session);
+  chat.agentLink("off");
+  assert.equal(chat.view().phase, "on", "agent disconnect cannot end direct chat");
+  assert.equal(chat.aiContext(), null);
+  chat.mark(chat.view().messages[0].id, "card");
+  assert.equal(chat.view().card.text, message.text);
+  chat.disconnect({ clear: true });
+  assert.equal(chat.view().messages.length, 0);
+});
+
 const msg = (text, over = {}) => ({ author: "Person 1", platform: "YouTube", text, time: "2026-12-01T19:20:00Z", ...over });
 
 /** A chat the host connected, on fake timers. */

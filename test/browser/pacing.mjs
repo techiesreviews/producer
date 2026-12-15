@@ -75,7 +75,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator('#report').isVisible(), true);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
     assert.deepEqual(await page.evaluate(() => window.__capture), { microphone: 0, share: 0 });
-    assert.deepEqual([...new Set(requests)], ['/']);
+    assert.deepEqual([...new Set(requests)], ['/', '/api/restream/configuration']);
     assert.deepEqual(errors, []);
     checks.push(`${name}: paste sources, keyboard manual open, no audio/model, current/next/planned, elapsed/remaining, ahead/behind, setup return, report, no storage or outside requests`);
     await context.close();

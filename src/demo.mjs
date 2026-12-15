@@ -30,6 +30,12 @@ export const DEMO_SHOW = {
   notes: "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong.",
 };
 
+/** Made-up viewer messages, loaded only when the host explicitly loads the demo show. */
+export const DEMO_CHAT = [
+  { author: "Sample viewer 1", platform: "YouTube", text: "How did you choose what to build first?", time: "2026-01-01T19:00:00Z" },
+  { author: "Sample viewer 2", platform: "Twitch", text: "Hello from the demo chat", time: "2026-01-01T19:00:10Z" },
+];
+
 /**
  * The plan step's "Load demo show" for the state it is in. loaded: the demo is in the plan box and has not been edited;
  * locked: the show clock runs, so the plan stays as it is; confirm: the host pressed it over a plan of their own and the

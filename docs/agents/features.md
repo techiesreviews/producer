@@ -4,8 +4,7 @@ Every producer feature a user can notice, in plain words: how to try it and what
 this file: it picks the entries whose Files a change touches and has a reviewer judge them against the kit's house
 style and the approved Producer mock-up. Only what is built is listed; a feature joins when its card lands.
 
-Screenshots come from `kit specs` (`test/browser/page.mjs`, desktop and phone, light and dark, plus Firefox). This
-repo has no `kit shots` command yet, so no entry has a scripted try (Steps).
+Screenshots come from `kit specs` (`test/browser/page.mjs`, desktop and phone, light and dark, plus Firefox). The project `kit shots` adapter runs the direct-chat fixture for its scripted try. Other entries still have no Steps.
 
 Each entry:
 
@@ -55,13 +54,13 @@ Each entry:
 - Spec: `test/browser/solo.mjs`, `test/browser/page.mjs`
 - Steps: none yet (no kit shots command)
 
-### F-setup-13 Viewer chat: Connect Restream chat through your own agent
-- Try: Before any agent is connected, hover or tap Connect Restream chat; pick OBS; pick Restream Studio, connect Claude Code (the AI agent step, 3) and press Connect Restream chat; let the agent answer "waiting" (no stream live), then send messages; press the connected button; let the agent say it cannot read the chat.
-- Good: Switched off with the round "i" and "Connect your agent first (step 3)." until an agent is connected, and "Viewer chat works with Restream streams only." with another stream (the step is then green: not needed). Ready, its tooltip says the agent reads the chat with its own Restream connection and nothing is stored. A press reads "Connecting chat…" (breathing dot); the agent's waiting line reads "Chat · waiting for your live stream" (the step turns green); messages make it "Restream chat connected ✓" in green; a press disconnects. A problem or no answer in 2 minutes reads "Chat not connected · try again" in orange with the reason in its tooltip. No toast, no explainer.
-- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/chat.mjs`, `src/agent-link.mjs`, `src/mcp.mjs`, `src/agent-message.mjs`
+### F-setup-13 Viewer chat: direct Restream sign-in and optional AI picks
+- Try: Connect Restream chat without an AI agent, sign in, wait for a live message, Use a question, interrupt the connection, then disconnect. Connect an agent and turn AI picks on, then off. Try Wave.video. Load the demo show to try made-up viewer questions.
+- Good: The existing control shows signing in, signed in and waiting, receiving, reconnecting or failure. Missing dedicated credentials say not available yet. Questions, Use and the manual timer work without AI. AI picks start off and share only after consent; stale replies cannot return. Disconnect clears viewer data. The agent fallback stays available by explicit choice. Wave.video's control explains the limitation. No toast or explainer.
+- Files: `src/page.html`, `src/app.js`, `src/chat.mjs`, `src/restream-link.mjs`, `src/restream-oauth.mjs`, `src/agent-link.mjs`, `src/mcp.mjs`, `src/demo.mjs`
 - Phone: yes
-- Spec: `test/browser/solo.mjs`, `test/chat.test.mjs`
-- Steps: none yet (no kit shots command)
+- Spec: `test/browser/restream.mjs`, `test/browser/solo.mjs`, `test/restream-link.test.mjs`, `test/restream-oauth.test.mjs`, `test/chat.test.mjs`
+- Steps: `test/ux/restream.json`
 
 ### F-setup-03 Guest agreed
 - Try: Pick With a guest at Show type; pick Yes or No · my mic only by mouse, tap and keyboard; hover the step's label and the answers.

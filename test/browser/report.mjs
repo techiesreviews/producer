@@ -296,7 +296,7 @@ export async function run({ browser, base, out }) {
     const empty = { local: 0, session: 0, cookie: "", databases: 0, caches: 0 };
     assert.deepEqual(await storage(), empty, `${name}: nothing stored while the report shows`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
-    assert.deepEqual(requests, ["/", "/api/agent-token"], `${name}: only the page and the token request`);
+    assert.deepEqual(requests, ["/", "/api/restream/configuration", "/api/agent-token"], `${name}: only the page and the token request`);
     await page.close();
     const again = await context.newPage();
     await again.goto(`${base}/`);

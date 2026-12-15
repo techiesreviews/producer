@@ -1,5 +1,5 @@
 ---
-status: accepted (for now)
+status: superseded by 0005-direct-restream-chat.md
 ---
 
 # Viewer chat comes through the host's agent, not a Restream login
