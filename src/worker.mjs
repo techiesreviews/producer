@@ -5,6 +5,7 @@ import { clientOf, durableLimiter, memoryLimiter } from "./limiter.mjs";
 import { handleMcp } from "./mcp.mjs";
 import { RELAY_CLOSE, RELAY_PROTOCOL, RELAY_TOKEN_PREFIX } from "./protocol.mjs";
 import { checkToken, newToken, relayName, TOKEN_RE } from "./token.mjs";
+import { createRestreamAuth, restreamCallback } from "./restream-oauth.mjs";
 
 export { McpLimiter } from "./limiter.mjs";
 export { Relay } from "./relay.mjs";
@@ -14,6 +15,7 @@ export { Relay } from "./relay.mjs";
 // with backoff (1, 2, 4 … 30 s), so a host never comes near these; a script that mints tokens or opens relays does.
 const tokenGuard = memoryLimiter(10);
 const relayGuard = memoryLimiter(20);
+const restreamAuth = createRestreamAuth();
 
 const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const reply = (body, status = 200, extra = {}) => Response.json(body, { status, headers: { ...noStore, ...extra } });
@@ -42,6 +44,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
+    if (pathname === "/auth/restream/callback") return restreamCallback(request);
+    if (pathname.startsWith("/api/restream/")) return restreamAuth(request, env);
     // /mcp is the MCP server; /mcp/<tool> is its short route for an agent that runs curl (card 186).
     if (pathname === "/mcp" || pathname.startsWith("/mcp/")) {
       const tool = pathname === "/mcp" || pathname === "/mcp/" ? undefined : pathname.slice("/mcp/".length);
