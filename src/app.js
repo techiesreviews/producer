@@ -470,7 +470,7 @@ function renderChatBtn() {
   switchOff(chatBtn, said.off);
   const { phase: chatPhase } = viewers.view();
   done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting");
-  const legacy = chatButton({ stream: streamName(), agent: agent.view().state, chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
+  const legacy = chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
   const agentOff = legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : "");
   label(chatAgentBtn, chatMode === "agent" ? legacy.state : null, agentOff || (chatMode === "agent" ? legacy.tip : "Your own agent reads chat through its Restream connection. This shares chat with your agent and its provider."), ...(agentOff ? [offMark(), " "] : []), chatMode === "agent" ? legacy.text : "Read through my agent");
   switchOff(chatAgentBtn, agentOff);
@@ -487,7 +487,7 @@ function renderChatBtn() {
 
 function chatControl(inPanel = false) {
   if (chatMode === "demo") return { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. Press to clear the demo chat.", off: "" };
-  if (chatMode === "agent" && (inPanel || !["off", "failed"].includes(viewers.view().phase))) return chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
+  if (chatMode === "agent" && (inPanel || !["off", "failed"].includes(viewers.view().phase))) return chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
   return restreamButton({ stream: streamName(), link: restream.view() });
 }
 

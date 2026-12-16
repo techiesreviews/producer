@@ -324,6 +324,34 @@ test("Connect Restream chat: switched off with its reason, then ready, connectin
 });
 
 
+for (const time of ["2026-12-15T19:00:00Z", "2026-12-15T20:00:00+01:00", "2026-12-15T14:00:00-05:00"]) {
+  test(`R3-6: equivalent timestamp ${time} cannot reopen answered or skipped direct questions`, () => {
+    const chat = createChat();
+    const message = { author: "Sample viewer", platform: "YouTube", text: "How would you test it?", time: "2026-12-15T19:00:00.000Z" };
+    chat.directState("waiting");
+    chat.directMessage({ ...message, key: "answered" }, "0:01");
+    chat.directMessage({ ...message, text: "What comes next?", key: "skipped" }, "0:02");
+    chat.mark(chat.view().messages[0].id, "answered", "1:00");
+    chat.mark(chat.view().messages[1].id, "skipped", "1:01");
+    const saved = chat.view().messages;
+    chat.disconnect(); chat.ask("Sample agent", () => true);
+    chat.agentPost({ messages: saved.map((row) => ({ author: row.who, platform: row.where, text: row.text, time, pick: "Earlier question" })) });
+    assert.deepEqual(chat.view().messages, saved);
+    assert.equal(chat.view().pick, null);
+    chat.disconnect(); chat.directState("waiting");
+    chat.directMessage({ ...message, key: "another-direct-id", time }, "2:00");
+    assert.equal(chat.view().messages.length, 3, "distinct direct IDs remain distinct at the same instant");
+    chat.directMessage({ ...message, time: "2026-12-15T19:00:01.000Z", key: "later-message" }, "2:01");
+    assert.equal(chat.view().messages.length, 4, "different instants remain distinct");
+  });
+}
+
+test("R3-7: a failed chat retries only when this agent connection can accept its request", () => {
+  const options = { stream: "restream", agent: "waiting", chat: { phase: "failed", reason: "Previous connection ended" }, name: "Sample agent" };
+  assert.ok(chatButton({ ...options, canRequest: false }).off, "a fresh waiting connection cannot accept retry");
+  assert.equal(chatButton({ ...options, canRequest: true }).off, "", "an established quiet connection can accept retry");
+});
+
 test("R2-7: cross-source replay keeps the ledger, completion order and distinct direct IDs", () => {
   const chat = createChat();
   const a = { author: "Sample viewer", text: "First?", platform: "YouTube", time: "2026-12-15T19:00:00Z" };
@@ -385,7 +413,7 @@ test("R2-8: consent remains controllable during connecting without enabling deli
 });
 
 test("R2-9: a failed agent chat keeps its reason and permits retry while the agent is quiet", () => {
-  const control = chatButton({ stream: "restream", agent: "waiting", chat: { phase: "failed", reason: "Synthetic timeout" }, name: "Sample agent", inPanel: true });
+  const control = chatButton({ stream: "restream", agent: "waiting", canRequest: true, chat: { phase: "failed", reason: "Synthetic timeout" }, name: "Sample agent", inPanel: true });
   assert.equal(control.text, "Chat not connected · try again");
   assert.equal(control.state, "error");
   assert.equal(control.tip, "Synthetic timeout");

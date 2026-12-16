@@ -670,10 +670,13 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   // Each chip's note, by mouse or tap: Claude Code none, Codex and T3 Code theirs.
   await press(chip("codex"));
   assert.deepEqual(await pressed(), ["Codex"], `${name}: ${touch ? "a tap" : "a click"} picks Codex`);
+  // Picking a provider can move the controls under the pointer; hover the intended chip after layout settles.
+  if (!touch) await chip("codex").hover();
   await showsTip(CODEX_TIP);
   await shoot("codex-tip");
   await press(chip("t3"));
   assert.deepEqual(await pressed(), ["T3 Code slower"], `${name}: and T3 Code`);
+  if (!touch) await chip("t3").hover();
   await showsTip(T3_TIP);
   await shoot("t3-tip");
   await press(chip("claude"));

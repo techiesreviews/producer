@@ -102,7 +102,11 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const stopTimer = () => timers.clearTimeout(link.timer);
   const failed = (reason) => { stopTimer(); Object.assign(link, { phase: "failed", reason, note: "" }); };
 
-  const messageKey = (m) => `${m.author}\n${m.platform ?? ""}\n${m.time ?? ""}\n${m.text}`.toLowerCase();
+  const messageKey = (m) => {
+    const instant = Date.parse(m.time);
+    const time = Number.isFinite(instant) ? instant : (m.time ?? "");
+    return `${m.author}\n${m.platform ?? ""}\n${time}\n${m.text}`.toLowerCase();
+  };
   const signatureOf = (m) => messageKey({ author: m.who, platform: m.where, time: m.time, text: m.text });
   function remove(got) {
     messages.splice(messages.indexOf(got), 1);
@@ -274,7 +278,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
  * the chat's view and the agent's name; inPanel for the chat panel's own button on the producer screen. off is the
  * reason it is switched off ("" when it can be pressed).
  */
-export function chatButton({ stream, agent, chat, name, inPanel = false }) {
+export function chatButton({ stream, agent, chat, name, inPanel = false, canRequest = agent === "on" }) {
   // The panel's twin on the producer screen never names the setup's step: the setup is out of sight there.
   const noAgent = inPanel ? "Your agent is not connected. The chat comes through your agent." : "Connect your agent first (step 3).";
   const label = "Connect Restream chat";
@@ -282,7 +286,7 @@ export function chatButton({ stream, agent, chat, name, inPanel = false }) {
   if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat. Press to disconnect.`, off: "" };
   if (chat.phase === "waiting") return { state: "busy", text: "Chat · waiting for your live stream", tip: `${chat.name || name}: ${chat.note}. The chat shows once you are live. Press to disconnect.`, off: "" };
   if (chat.phase === "asking" && (agent === "on" || agent === "waiting")) return { state: "busy", text: "Connecting chat…", tip: `Waiting for ${chat.name || name} to read your Restream chat.`, off: "" };
-  if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: ["on", "waiting"].includes(agent) ? "" : noAgent };
+  if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: canRequest ? "" : noAgent };
   if (agent === "elsewhere") return { state: null, text: label, tip: "", off: "Your agent is connected in another tab." };
   if (agent !== "on") return { state: null, text: label, tip: "", off: noAgent };
   return { state: null, text: label, tip: `${name} reads your Restream chat with its own Restream connection and shows it here. Nothing is stored.`, off: "" };
