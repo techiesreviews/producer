@@ -1,4 +1,4 @@
-// Restream's receive-only WebSocket. Everything belongs to this tab's memory and is forgotten on disconnect.
+// Restream's receive-only socket. Everything belongs to this tab's memory and is forgotten on disconnect.
 const RS_CHAT_URL = "wss://chat.api.restream.io/ws";
 const RS_SOURCES = { 2: "Twitch", 13: "YouTube", 19: "Facebook", 20: "Facebook", 24: "DLive", 25: "Discord", 26: "LinkedIn", 27: "Trovo", 28: "X", 29: "Kick", 33: "Rumble" };
 const RS_TEXT_TYPES = { 1: 25, 2: 24, 4: 2, 5: 13, 7: 13, 11: 19, 13: 20, 21: 26, 22: 27, 23: 13, 24: 28, 25: 29, 32: 33 };
@@ -48,6 +48,10 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
   let popup = null, pending = null, pair = null, ws = null, retry = 0;
   let refreshJob = 0, retryJob = 0, heartbeatJob = 0, signJob = 0, popupJob = 0;
   const seen = new Map();
+  const destinations = new Map();
+  const closedDestinations = new Set();
+  const destinationProblem = () => closedDestinations.size || [...destinations.values()].some((d) => d.status === "error")
+    ? "A Restream destination is not connected. Check your live stream in Restream." : "";
   const view = () => ({ phase, reason, available });
   const set = (p, r = "") => { phase = p; reason = r; onChange(view()); };
   function closeSocket() {
@@ -78,6 +82,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
   function connectSocket(version) {
     if (version !== epoch || !pair) return;
     closeSocket();
+    destinations.clear(); closedDestinations.clear();
     let socket;
     try { socket = net.socket(`${RS_CHAT_URL}?accessToken=${encodeURIComponent(pair.accessToken)}`); } catch { fail("Restream chat could not open. Try signing in again."); return; }
     ws = socket;
@@ -93,14 +98,30 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
       let action; try { action = JSON.parse(data); } catch { return; }
       if (action?.action === "heartbeat") { heartbeat(); retry = 0; return; }
       if (action?.action === "connection_info" || action?.action === "connection_closed") {
+        const p = action.payload;
+        const uuid = rsLine(p?.connectionUuid, 300);
+        if (!uuid) return;
+        if (action.action === "connection_info") {
+          const identifier = rsLine(p.connectionIdentifier, 300);
+          if (!identifier || !["connecting", "connected", "error"].includes(p.status)) return;
+          destinations.set(identifier, { uuid, status: p.status });
+          closedDestinations.delete(identifier);
+        } else {
+          const current = [...destinations.entries()].find(([, d]) => d.uuid === uuid);
+          if (!current) return; // A replaced or unknown connection cannot close its successor.
+          destinations.delete(current[0]);
+          closedDestinations.add(current[0]);
+        }
         heartbeat();
-        if (action.payload?.status === "error" || action.action === "connection_closed") set("waiting", "A Restream destination is not connected. Check your live stream in Restream.");
+        const problem = destinationProblem();
+        set(problem ? "waiting" : phase, problem);
         return;
       }
       const message = readRestreamEvent(data);
       if (!message) return;
       heartbeat(); retry = 0;
-      set("on");
+      const problem = destinationProblem();
+      set(problem ? "waiting" : "on", problem);
       if (seen.has(message.key)) return;
       seen.set(message.key, true);
       if (seen.size > 4000) seen.delete(seen.keys().next().value);
@@ -126,13 +147,14 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
     view,
     async configuration() {
       available = null; onChange(view());
-      try { available = (await net.request("configuration")).available === true; } catch { available = false; }
+      try { available = (await net.request("configuration")).available === true; }
+      catch { available = true; set("failed", "Restream sign-in availability could not be checked. Try again."); }
       onChange(view());
     },
     async connect() {
       if (available === false || !["off", "failed"].includes(phase)) return;
       epoch++; const version = epoch;
-      clear(); pair = null; seen.clear(); retry = 0;
+      clear(); pair = null; destinations.clear(); closedDestinations.clear(); retry = 0;
       popup = open();
       if (!popup) { set("failed", "Your browser blocked the Restream window. Allow pop-ups, then try again."); return; }
       set("signing");
@@ -166,7 +188,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
       catch { if (version === epoch) fail("Restream sign-in failed. Try again."); }
     },
     async disconnect() {
-      const old = pair; pair = null; epoch++; clear(); seen.clear(); set("off");
+      const old = pair; pair = null; epoch++; clear(); seen.clear(); destinations.clear(); closedDestinations.clear(); set("off");
       try { await revoke(old); }
       catch { if (phase === "off") set("off", "Chat stopped here. Restream could not confirm sign-out. Remove Producer from your Restream applications if needed."); }
     },

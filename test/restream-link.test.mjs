@@ -117,3 +117,68 @@ test("reconnect is bounded; heartbeat loss reconnects; refresh failure drops cre
   assert.equal(expired.link.view().phase, "failed");
   assert.doesNotMatch(JSON.stringify(expired.link.view()), /sensitive|fixture-access|fixture-refresh/);
 });
+
+const connectionInfo = (connectionIdentifier, connectionUuid, status = "connected") => JSON.stringify({ action: "connection_info", payload: { connectionIdentifier, connectionUuid, status } });
+const connectionClosed = (connectionUuid) => JSON.stringify({ action: "connection_closed", payload: { connectionUuid } });
+
+test("R1-4: only the current destination UUID closes; replacement open clears its warning", async () => {
+  const f = fixture(); await f.connect();
+  const emit = (data) => f.sockets.at(-1).emit("message", { data });
+  emit(connectionInfo("youtube:fixture", "old-connection"));
+  emit(connectionInfo("youtube:fixture", "replacement"));
+  emit(connectionClosed("old-connection"));
+  assert.equal(f.link.view().reason, "", "old close cannot break the replacement");
+  emit(connectionClosed("unknown-connection"));
+  emit(JSON.stringify({ action: "connection_info", payload: { status: "error" } }));
+  assert.equal(f.link.view().reason, "", "unknown and malformed connection events are ignored");
+  emit(connectionClosed("replacement"));
+  assert.match(f.link.view().reason, /destination/);
+  emit(connectionInfo("youtube:fixture", "new-replacement"));
+  assert.equal(f.link.view().reason, "");
+  emit(connectionInfo("twitch:fixture", "twitch-error", "error"));
+  emit(connectionInfo("youtube:fixture", "new-replacement"));
+  assert.match(f.link.view().reason, /destination/, "one healthy destination cannot clear another's error");
+  emit(connectionInfo("twitch:fixture", "twitch-replacement"));
+  assert.equal(f.link.view().reason, "");
+  await f.link.disconnect();
+  await f.connect();
+  emit(connectionClosed("new-replacement"));
+  assert.equal(f.link.view().reason, "", "new sign-in does not inherit destination identities");
+  await f.link.disconnect();
+});
+
+test("R1-8: temporary configuration failure is retryable, missing configuration stays unavailable", async () => {
+  const f = fixture(); const original = f.net.request;
+  f.net.request = async () => { throw Error("fixture temporary failure"); };
+  await f.link.configuration();
+  assert.notEqual(f.link.view().available, false);
+  let control = restreamButton({ stream: "restream", link: f.link.view() });
+  assert.equal(control.off, "");
+  assert.match(control.text, /try again/);
+  f.net.request = original;
+  await f.connect();
+  assert.equal(f.link.view().phase, "waiting");
+  await f.link.disconnect();
+  f.net.request = async () => ({ available: false });
+  await f.link.configuration();
+  control = restreamButton({ stream: "restream", link: f.link.view() });
+  assert.match(control.text, /not available yet/);
+  assert.ok(control.off);
+});
+
+test("overlapping cancelled exchange and new grant never replaces the new token pair", async () => {
+  const f = fixture(); await f.link.connect();
+  const original = f.net.request; let finish;
+  f.net.request = (path, body) => path === "exchange" ? new Promise((resolve) => { finish = resolve; }) : original(path, body);
+  const old = f.callback();
+  await f.link.disconnect();
+  f.net.request = original;
+  await f.connect();
+  const current = f.sockets.at(-1);
+  finish({ accessToken: "fixture-obsolete", refreshToken: "fixture-obsolete-r", expiresIn: 3600 });
+  await old;
+  assert.equal(f.sockets.at(-1), current);
+  assert.equal(f.link.view().phase, "waiting");
+  assert.equal(f.calls.at(-1).body.refreshToken, "fixture-obsolete-r");
+  await f.link.disconnect();
+});

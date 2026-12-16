@@ -85,7 +85,7 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
     'fetch("/api/agent-token", { method: "POST", cache: "no-store" })',
     'fetch(`/api/restream/${path}`, { method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", keepalive: path === "disconnect", signal: AbortSignal.timeout(12_000)',
   ], "two fetches: the Prompter's token and this site's");
-  assert.deepEqual([...script.matchAll(/new WebSocket\(([^;]*?)\),?$/gm)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url'], "only relay and direct Restream socket factories");
+  assertPageSockets(script);
   assert.match(script, /const RS_CHAT_URL = "wss:\/\/chat\.api\.restream\.io\/ws"/);
   assert.match(script, /net\.socket\(`\$\{RS_CHAT_URL\}\?accessToken=/);
   // One new tab: the Prompter, linked by `#producer` (never a token in the address), kept as this page's opened window
@@ -96,6 +96,27 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
   assert.deepEqual([...script.matchAll(/rel: "[^"]*"/g)].map((m) => m[0]), ['rel: "noopener noreferrer"']);
   assert.doesNotMatch(script.replace('rel: "noopener noreferrer"', ""), /noopener|noreferrer/, "only the source anchor may isolate its tab; Prompter keeps its messaging window");
   assert.match(script, /`\$\{PROMPTER_ORIGIN\}\/#producer`, "_blank"/);
+});
+
+// Keep the socket guard independently mutation-testable against the exact built script.
+function assertPageSockets(source) {
+  assert.equal([...source.matchAll(/\bWebSocket\b/g)].length, 2, "every WebSocket reference belongs to an authorized factory");
+  assert.deepEqual([...source.matchAll(/\bnew\s+WebSocket\s*\(([^;]*?)\)/g)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url'], "only relay and direct Restream socket factories");
+  assert.deepEqual([...source.matchAll(/\bnet\.socket\([^;]*?\);/g)].map((m) => m[0]), [
+    'net.socket(`${RS_CHAT_URL}?accessToken=${encodeURIComponent(pair.accessToken)}`);',
+    'net.socket(relayProtocols(link.token));',
+    'net.socket(relayProtocols(token));',
+  ], "only the authorized relay protocol and exact Restream destination reach the factories");
+  assert.equal([...source.matchAll(/\bRS_CHAT_URL\b/g)].length, 2);
+  assert.ok(source.includes('const RS_CHAT_URL = "wss://chat.api.restream.io/ws";'));
+}
+
+test("R1-9: socket guard rejects an ordinary unauthorized semicolon statement", () => {
+  for (const extra of ['new WebSocket("wss://unauthorized.example/ws");', 'new WebSocket("wss://unauthorized.example/ws") // comment', 'new window.WebSocket("wss://unauthorized.example/ws");', 'const alias = WebSocket; new alias("wss://unauthorized.example/ws");']) {
+    assert.throws(() => assertPageSockets(script + `\n${extra}\n`), extra);
+  }
+  assert.throws(() => assertPageSockets(script.replace('net.socket(`${RS_CHAT_URL}?accessToken=', 'net.socket(`wss://unauthorized.example/ws?accessToken=')));
+  assert.throws(() => assertPageSockets(script.replace('const RS_CHAT_URL = "wss://chat.api.restream.io/ws";', 'const RS_CHAT_URL = "wss://unauthorized.example/ws";')));
 });
 
 test("the policy pins the page's own script and style by hash and allows nothing from outside", () => {
