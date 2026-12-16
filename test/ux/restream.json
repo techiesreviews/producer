@@ -1,4 +1,4 @@
 {
   "suite": "restream",
-  "description": "Try missing configuration, synthetic sign-in, read-only chat without AI, manual Use and timer, reconnect, AI consent, disconnect and Wave.video in the actual page."
+  "description": "Try missing configuration and a failed availability probe, synthetic sign-in, distinct message IDs and replay, destination replacement, exhausted retries with cancelled sign-in and preserved report, AI opt-out while quiet, source changes and stale picks, ending and failing the agent alternative, disconnect and Wave.video in the actual page."
 }

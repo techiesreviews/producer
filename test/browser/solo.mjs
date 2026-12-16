@@ -166,7 +166,7 @@ export async function run({ browser, base, out }) {
     ok(`${name}: With a guest brings the guest step back, Solo show takes it away`);
 
     // ---- Viewer chat: switched off with its reason until an agent is connected, and with a stream that is not Restream.
-    assert.deepEqual(await button("#chatAgentBtn"), { text: "Read through my agent", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
+    assert.deepEqual(await button("#chatAgentBtn"), { text: "i Read through my agent", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
     await press(page.locator('#streamSeg [data-v="obs"]'));
     assert.equal((await button("#chatAgentBtn")).tip, "Viewer chat works with Restream streams only.", `${name}: Restream only`);
     assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: not needed with OBS, so the step is done`);
@@ -321,25 +321,28 @@ export async function run({ browser, base, out }) {
     await shot("live", phone ? "#chat" : null);
     ok(`${name}: Skip in the chat, Questions only, Said moves the plan on`);
 
-    // ---- The chat fails during the show (the agent loses its Restream connection): the panel offers the retry itself.
+    // ---- A failed agent alternative releases the primary control for independent direct sign-in.
     await relayCall("post_chat", { problem: "Restream connection lost." });
     const retry = page.locator("#chatState button");
-    assert.equal(await retry.isVisible(), true, `${name}: a failed chat offers its retry in the panel (the setup is out of sight)`);
-    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: with the reason`);
-    if (phone) await press(retry); else { await retry.focus(); await page.keyboard.press("Enter"); }
-    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-state")], ["Connecting chat…", "busy"], `${name}: the retry connects again, busy on the button itself`);
+    assert.equal(await retry.isVisible(), true, `${name}: the primary control remains in the panel`);
+    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["i Restream chat · not available yet", "Restream sign-in is not configured for this address yet."], `${name}: the primary control returns to direct sign-in, honestly unavailable without configuration`);
+    await press(page.locator("#backBtn"));
+    const alternative = page.locator("#chatAgentBtn");
+    assert.deepEqual([await text("#chatAgentBtn"), await alternative.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: the explicit agent alternative retains its retry and reason`);
+    if (phone) await press(alternative); else { await alternative.focus(); await page.keyboard.press("Enter"); }
+    assert.deepEqual([await text("#chatAgentBtn"), await alternative.getAttribute("data-state")], ["Connecting chat…", "busy"], `${name}: the explicit retry connects again, busy on its control`);
     const retried = (await relayCall("wait_for_cue", { seq: 3, holdMs: 25000 })).result;
     assert.equal(retried.cue, "read_chat", `${name}: the agent hears read_chat`);
-    assert.deepEqual([retried.solo, retried.position?.next], [true, "Point 2: Look first, then act"], `${name}: the chat request names the solo show and the current point, so the agent's pick fits it at once`);
+    assert.deepEqual([retried.solo, retried.position?.next], [true, "Point 2: Look first, then act"], `${name}: the request keeps the show and current point`);
     await relayCall("post_chat", { messages: [] });
-    assert.equal(await text("#chatState button"), "Restream chat connected ✓", `${name}: connected again, on the same button`);
-    if (!phone) assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("#chatState button")), true, `${name}: the keyboard stays on it`);
-    // The same button disconnects the chat during the show; the agent hears it is off.
+    await press(page.locator("#goBtn"));
+    assert.equal(await text("#chatState button"), "Restream chat connected ✓", `${name}: the alternative is connected again`);
+    // Ending the alternative preserves the report ledger and restores independent direct sign-in.
     await press(retry);
-    assert.equal(await text("#chatState button"), "Connect Restream chat", `${name}: a press disconnects, without ending the show`);
+    assert.equal(await text("#chatState button"), "i Restream chat · not available yet", `${name}: ending the alternative restores direct sign-in`);
     assert.match((await relayCall("post_chat", { messages: [] })).error, /switched it off/, `${name}: the agent hears the chat is off`);
-    assert.equal(await text("#qMain"), "Look first, then act", `${name}: the plan and the card are as they were`);
-    ok(`${name}: a chat that fails during the show is retried from the panel; the show goes on as it was`);
+    assert.equal(await text("#qMain"), "Look first, then act", `${name}: the plan and card remain as they were`);
+    ok(`${name}: a failed alternative releases direct sign-in; explicit agent retry preserves the show and report`);
 
     // ---- End & report: the viewer questions answered and not answered, the points not said; the agent hears the chat is off.
     await press(page.locator("#endBtn"));

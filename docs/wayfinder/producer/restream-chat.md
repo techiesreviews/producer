@@ -37,13 +37,19 @@ a per-client in-memory rate limit. Errors never contain upstream responses. No r
 Token pairs live in the tab. Refresh replaces both tokens and the socket. Disconnect stops reconnects,
 clears the tab's credentials and viewer data and asks Restream to revoke the pair. A delayed exchange or refresh
 after disconnect is discarded and its new pair is revoked. A failed revocation is disclosed in the control's tooltip.
-Reloading requires sign-in again. End & report stops the connection while retaining questions for the report.
+Reloading requires sign-in again. Failed reconnects and failed or cancelled sign-in retries retain the current
+show's question ledger, including answered and skipped questions. Explicit sign-out or source reset clears it.
+End & report stops the connection while retaining questions for the report. A temporary availability-probe
+failure offers retry; an explicit missing-configuration response keeps sign-in unavailable.
 
 The WebSocket accepts only documented public text events. It ignores unknown events, malformed payloads,
 oversized messages, bots and private whispers. It displays text without markup and fetches no images.
 Deduplication uses the source message identifier when supplied, otherwise source, connection, time, author and text.
 Restream warns that `eventIdentifier` alone is not unique. Reconnect backs off from 1 to 30 seconds and stops
-after six failed attempts. Missing heartbeats trigger reconnect after 60 seconds.
+after six failed attempts. Missing heartbeats trigger reconnect after 60 seconds. Distinct message identifiers
+remain distinct in the ledger even when author, text and timestamp match. Each destination is tracked by
+`connectionIdentifier`, with its current `connectionUuid`. A close removes only the matching current UUID.
+Late closes for replaced connections are ignored. A valid replacement clears that destination's warning.
 
 ## AI consent and the alternative
 
@@ -51,11 +57,14 @@ AI picks starts off. When enabled with a connected agent, the existing relay sup
 questions as `viewerChat`, with a fresh consent session. The agent copies a known question into `post_chat`,
 adds its reason as `pick` and copies the session into `chatSession`. It must not retrieve chat itself in this mode.
 Producer rejects invented messages and replies from earlier consent sessions. Opt-out and disconnect clear picks.
-The host still presses Use. The transcript and ordinary prepared-question assistant retain their existing behavior.
+Sharing can always be switched off while enabled, including when the agent goes quiet. Both MCP and the
+copied-command polling path carry consented questions without waiting for speech. Tagged direct-chat replies
+are rejected in the agent alternative. The host still presses Use. The transcript and ordinary prepared-question assistant retain their existing behavior.
 
 Read through my agent is the explicit earlier alternative. It shares chat with that agent's provider and uses
 the existing `read_chat` cue and `post_chat` tool. It starts only when the host chooses it. Direct chat remains
-independent of an agent disconnect. No new model subscription, AI service or external chat write is introduced.
+independent of an agent disconnect. Ending or failing the alternative leaves direct sign-in usable without an
+agent. No new model subscription, AI service or external chat write is introduced.
 
 ## Evidence and remaining checks
 
@@ -81,5 +90,6 @@ Protocol references, checked 16 December 2026:
 [refresh](https://developers.restream.io/authentication/refreshing-tokens),
 [revocation](https://developers.restream.io/authentication/revoking-tokens),
 [WebSocket](https://developers.restream.io/chat/getting-started),
-[actions](https://developers.restream.io/chat/actions) and
+[actions](https://developers.restream.io/chat/actions),
+[connections](https://developers.restream.io/chat/connections) and
 [events](https://developers.restream.io/chat/events).

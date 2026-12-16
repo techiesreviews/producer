@@ -2,6 +2,7 @@
 // No real Restream account, microphone, studio capture or external chat request is used.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { runRecovery } from "../fixtures/restream-recovery.mjs";
 
 const QUESTION = "How would you choose the first feature?";
 function standIns() {
@@ -33,7 +34,9 @@ function standIns() {
 }
 
 export async function run({ browser, base, out, widths = [1366, 390] }) {
-  const checks = [], screenshots = [], records = [], layoutFindings = [];
+  const recovery = await runRecovery({ browser, base, out, widths, standIns, only: process.env.PRODUCER_R1_CASE || "" });
+  if (process.env.PRODUCER_R1_CASE) return recovery;
+  const { checks, screenshots, records, layoutFindings } = recovery;
   let client = 0;
   for (const width of widths) for (const theme of ["light", "dark"]) {
     const name = `${width}-${theme}`;
@@ -96,6 +99,9 @@ export async function run({ browser, base, out, widths = [1366, 390] }) {
       await page.locator("#askedBtn").click();
       await page.evaluate(() => window.__fixture.message("<img src=x onerror=alert(1)>?", "fixture-markup"));
       assert.equal(await page.locator("#chatList img").count(), 0);
+      await page.evaluate(() => window.__fixture.message("<img src=x onerror=alert(1)>?", "fixture-markup-2"));
+      assert.equal(await page.locator("#chatList .msg").count(), 3, "R1-7: distinct message IDs with identical author/text/time both render");
+      await page.locator("#chatList .msg").nth(2).getByRole("button", { name: "Skip", exact: true }).click();
       await page.locator("#runBtn").click();
       assert.match(await page.locator("#runList").textContent(), /Discussion/);
       await shot("receiving", "#chat");
@@ -106,7 +112,20 @@ export async function run({ browser, base, out, widths = [1366, 390] }) {
       await shot("reconnecting", "#chat");
       await page.waitForFunction(() => document.querySelector("#chatState button").textContent.includes("waiting for messages"));
       await page.evaluate((text) => window.__fixture.message(text), QUESTION);
-      assert.equal(await page.locator("#chatList .msg").count(), 2, "replayed message is not duplicated");
+      assert.equal(await page.locator("#chatList .msg").count(), 3, "replayed message is not duplicated");
+      await page.evaluate(() => {
+        const socket = window.__fixture.chat();
+        for (const uuid of ["old", "replacement"]) socket.emit({ action: "connection_info", payload: { connectionIdentifier: "youtube:fixture", connectionUuid: uuid, status: "connected" } });
+        socket.emit({ action: "connection_closed", payload: { connectionUuid: "old" } });
+        socket.emit({ action: "connection_closed", payload: { connectionUuid: "unknown" } });
+        socket.emit({ action: "connection_info", payload: { status: "error" } });
+      });
+      assert.match(await page.locator("#chatState button").textContent(), /connected/);
+      await page.evaluate(() => window.__fixture.chat().emit({ action: "connection_closed", payload: { connectionUuid: "replacement" } }));
+      assert.match(await page.locator("#chatState button").textContent(), /check live stream/);
+      await page.evaluate(() => window.__fixture.chat().emit({ action: "connection_info", payload: { connectionIdentifier: "youtube:fixture", connectionUuid: "current", status: "connected" } }));
+      assert.doesNotMatch(await page.locator("#chatState button").textContent(), /check live stream/);
+      checks.push(`${name}: distinct IDs and reconnect replay; obsolete and unknown destination closes ignored; valid replacement clears warning`);
 
       // Connect a stand-in agent only after the independent chat and manual timer proof.
       await page.locator("#backBtn").click();
@@ -128,7 +147,7 @@ export async function run({ browser, base, out, widths = [1366, 390] }) {
       assert.notEqual((await call("get_context")).result.viewerChat.session, allowed.session);
       await page.locator("#connectBtn").click();
       assert.equal(await page.locator("#chatAiSw").getAttribute("aria-checked"), "false");
-      assert.match(await page.locator("#chatBtn").textContent(), /connected/);
+      assert.match(await page.locator("#chatBtn").textContent(), /connected|waiting for messages/, "agent disconnect leaves the replacement destination signed in");
       checks.push(`${name}: consent required; known picks accepted; stale picks refused; agent disconnect leaves chat running`);
       await page.locator("#chatBtn").click();
       assert.equal(await page.locator("#chatList .msg").count(), 0, "sign-out clears viewer data");

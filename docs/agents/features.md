@@ -56,10 +56,10 @@ Each entry:
 
 ### F-setup-13 Viewer chat: direct Restream sign-in and optional AI picks
 - Try: Connect Restream chat without an AI agent, sign in, wait for a live message, Use a question, interrupt the connection, then disconnect. Connect an agent and turn AI picks on, then off. Try Wave.video. Load the demo show to try made-up viewer questions.
-- Good: The existing control shows signing in, signed in and waiting, receiving, reconnecting or failure. Missing dedicated credentials say not available yet. Questions, Use and the manual timer work without AI. AI picks start off and share only after consent; stale replies cannot return. Disconnect clears viewer data. The agent fallback stays available by explicit choice. Wave.video's control explains the limitation. No toast or explainer.
+- Good: The existing control shows signing in, signed in and waiting, receiving, reconnecting or failure. Missing dedicated credentials say not available yet; a failed availability check can be retried. Failed or cancelled sign-in retries preserve answered, skipped and open questions for the end report. Questions, Use and the manual timer work without AI. Distinct message identifiers stay distinct; replayed messages appear once. AI picks start off and share only after consent, through both agent connection methods. Sharing can always be turned off while enabled, including when the agent goes quiet; stale replies cannot return after opt-out or switching to the agent alternative. Disconnect clears viewer data. Ending or failing the agent alternative restores direct sign-in without AI. Unavailable controls reuse the round information mark. Obsolete destination events cannot overwrite a healthy replacement. Wave.video's control explains the limitation. No toast or explainer.
 - Files: `src/page.html`, `src/app.js`, `src/chat.mjs`, `src/restream-link.mjs`, `src/restream-oauth.mjs`, `src/agent-link.mjs`, `src/mcp.mjs`, `src/demo.mjs`
 - Phone: yes
-- Spec: `test/browser/restream.mjs`, `test/browser/solo.mjs`, `test/restream-link.test.mjs`, `test/restream-oauth.test.mjs`, `test/chat.test.mjs`
+- Spec: `test/browser/restream.mjs`, `test/fixtures/restream-recovery.mjs`, `test/browser/page.mjs`, `test/browser/solo.mjs`, `test/restream-link.test.mjs`, `test/restream-oauth.test.mjs`, `test/chat.test.mjs`
 - Steps: `test/ux/restream.json`
 
 ### F-setup-03 Guest agreed
