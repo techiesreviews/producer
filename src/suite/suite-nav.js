@@ -474,9 +474,8 @@ export class TechiesSuiteElement extends BaseElement {
       document.addEventListener('keydown', this._onDocKeyDown);
       window.addEventListener('techies:themechange', this._onThemeChange);
     }
-    if (this.hasAttribute('enable-helper')) {
-      this._connectHelper();
-    }
+    // The optional local Studio Helper is connected only when the host opens the suite menu (or the page sets
+    // enable-helper later): a machine without it starts with no failed request and no error logged.
   }
 
   disconnectedCallback() {
@@ -537,6 +536,9 @@ export class TechiesSuiteElement extends BaseElement {
     this._pop.hidden = false;
     this._trigger?.setAttribute('aria-expanded', 'true');
     this._syncThemeButtons();
+    if (this.hasAttribute('enable-helper') && !this._helperConnected) {
+      this._connectHelper();
+    }
   }
 
   close({ restoreFocus = false } = {}) {
