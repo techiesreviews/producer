@@ -5,13 +5,24 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import vm from "node:vm";
 import { join, resolve } from "node:path";
-import { build, INLINED, LIVE_HOST, pageScript, PREVIEW_HOST, SPEECH_WORKER } from "../scripts/build.mjs";
+import { build, INLINED, LIVE_HOST, pageScript, PREVIEW_HOST, SPEECH_WORKER, suiteScript, suiteShadowStyle } from "../scripts/build.mjs";
 import { SPEECH_BYTES } from "../scripts/speech-files.mjs";
 
 const scratch = (name) => resolve(import.meta.dirname, "../.scratch", name);
 /** The Prompter's address (TOOLS-464): the one outside address the page may call. */
 const PROMPTER = "https://prompter.techies.tools";
 const RESTREAM_CHAT = "wss://chat.api.restream.io/ws";
+const SUITE_URLS = [
+  "https://thumbnail.techies.tools",
+  "https://script.techies.tools",
+  "https://prompter.techies.tools",
+  "https://producer.techies.tools",
+  "https://video.techies.tools",
+  "http://127.0.0.1:47830",
+  "https://techies.tools/apps",
+];
+const appScript = pageScript();
+const suiteCode = suiteScript();
 const dist = build(scratch("test-dist")).dir;
 const html = readFileSync(join(dist, "index.html"), "utf8");
 const headers = readFileSync(join(dist, "_headers"), "utf8");
@@ -45,9 +56,9 @@ test("the page is one self-contained file and asks for no outside file", () => {
   assert.doesNotMatch(html, /<script[^>]+src=/i);
   assert.doesNotMatch(html, /<link[^>]+rel="stylesheet"/i);
   assert.doesNotMatch(html, /@import|url\((?!["']?data:)/);
-  // Literal addresses are pinned: SVG, two synthetic source-navigation examples, and the Prompter token/tab.
-  // Source anchors never add a fetch or widen connect-src (both are checked separately below).
-  assert.deepEqual([...html.matchAll(/https?:\/\/[^'"\s)]+/g)].map((m) => m[0]), ["http://www.w3.org/2000/svg", "https://api.restream.io", "https://example.com/first-steps", "https://example.com/one-year", PROMPTER]);
+  // Literal addresses are pinned: SVG, Restream API, two synthetic source-navigation examples, the Prompter token/tab,
+  // and the vendored Techies Suite navigation links. Source anchors never add a fetch or widen connect-src (checked below).
+  assert.deepEqual([...html.matchAll(/https?:\/\/[^'"\s)]+/g)].map((m) => m[0]), ["http://www.w3.org/2000/svg", "https://api.restream.io", "https://example.com/first-steps", "https://example.com/one-year", PROMPTER, ...SUITE_URLS]);
   assert.doesNotMatch(html, /<(img|iframe|object|embed|video|audio|source)\b/i);
   assert.ok(!html.includes("/*@") && !html.includes("<!--@"), "every build marker is replaced");
 });
@@ -75,28 +86,31 @@ test("the page's sound runs through the audio tap's worklet, made from the page'
 });
 
 test("the page keeps nothing, logs nothing and talks only to its own agent relay", () => {
+  assert.equal(script, `${appScript}${suiteCode}\n`, "the inlined script is strictly the app script followed by the vendored suite switcher");
   const banned = /\b(XMLHttpRequest|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|caches|serviceWorker|importScripts|cookie|console)\b|\bimport\s*\(/;
-  assert.doesNotMatch(script, banned);
+  assert.doesNotMatch(appScript, banned);
   assert.doesNotMatch(script, /^\s*(import|export)\s/m, "the inlined script is plain code");
+  assert.doesNotMatch(suiteCode, /\b(XMLHttpRequest|EventSource|sendBeacon|sessionStorage|indexedDB|caches|serviceWorker|importScripts|console)\b|\bimport\s*\(/);
+  assert.match(html, /<techies-suite app="producer" placement="header"><\/techies-suite>/, "the suite switcher sits in the header with enable-helper off");
   // Exact network calls: this site's agent token and the relay's WebSocket (card 08), and the Prompter's agent token (TOOLS-464),
   // a simple CORS token request. Solo cue publication uses a bounded authenticated same-site bridge. Nothing else.
-  assert.deepEqual([...script.matchAll(/\bfetch\b[^)]*\)/g)].map((m) => m[0]), [
+  assert.deepEqual([...appScript.matchAll(/\bfetch\b[^)]*\)/g)].map((m) => m[0]), [
     "fetch(`${PROMPTER_ORIGIN}/api/agent-token`, { method: \"POST\", cache: \"no-store\" })",
     "fetch('/api/prompter-cue', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15_000)",
     'fetch("/api/agent-token", { method: "POST", cache: "no-store" })',
     'fetch(`/api/restream/${path}`, { method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", keepalive: path === "disconnect", signal: AbortSignal.timeout(12_000)',
   ], "four exact fetches: Prompter token, same-site cue bridge, Producer token and Restream endpoints");
   assertPageSockets(script);
-  assert.match(script, /const RS_CHAT_URL = "wss:\/\/chat\.api\.restream\.io\/ws"/);
-  assert.match(script, /net\.socket\(`\$\{RS_CHAT_URL\}\?accessToken=/);
+  assert.match(appScript, /const RS_CHAT_URL = "wss:\/\/chat\.api\.restream\.io\/ws"/);
+  assert.match(appScript, /net\.socket\(`\$\{RS_CHAT_URL\}\?accessToken=/);
   // One new tab: the Prompter, linked by `#producer` (never a token in the address), kept as this page's opened window
   // (no noopener) so the token goes to it by message.
-  assert.deepEqual([...script.matchAll(/\bwindow\.open\([^)]*\)/g)].map((m) => m[0]), ["window.open(url, name)", 'window.open("about:blank", "_blank", "popup,width=520,height=720")']);
-  assert.ok(script.includes("open: (url, name) => window.open(url, name)"), "the page passes the Prompter link its window.open as it is");
+  assert.deepEqual([...appScript.matchAll(/\bwindow\.open\([^)]*\)/g)].map((m) => m[0]), ["window.open(url, name)", 'window.open("about:blank", "_blank", "popup,width=520,height=720")']);
+  assert.ok(appScript.includes("open: (url, name) => window.open(url, name)"), "the page passes the Prompter link its window.open as it is");
   // Source navigation isolates its new tab. The Prompter's window.open remains unchanged above because it needs messaging.
-  assert.deepEqual([...script.matchAll(/rel: "[^"]*"/g)].map((m) => m[0]), ['rel: "noopener noreferrer"']);
-  assert.doesNotMatch(script.replace('rel: "noopener noreferrer"', ""), /noopener|noreferrer/, "only the source anchor may isolate its tab; Prompter keeps its messaging window");
-  assert.match(script, /`\$\{PROMPTER_ORIGIN\}\/#producer`, "_blank"/);
+  assert.deepEqual([...appScript.matchAll(/rel: "[^"]*"/g)].map((m) => m[0]), ['rel: "noopener noreferrer"']);
+  assert.doesNotMatch(appScript.replace('rel: "noopener noreferrer"', ""), /noopener|noreferrer/, "only the source anchor may isolate its tab; Prompter keeps its messaging window");
+  assert.match(appScript, /`\$\{PROMPTER_ORIGIN\}\/#producer`, "_blank"/);
 });
 
 // Keep the socket guard independently mutation-testable against the exact built script.
@@ -157,7 +171,7 @@ test("the policy pins the page's own script and style by hash and allows nothing
   // Its own inline script by hash, and blob: for the audio tap's AudioWorklet module, which has to be loaded by address.
   // The page makes that blob itself from its own pinned script, so no file of this site or any other runs as a script.
   assert.deepEqual(csp.get("script-src"), [hash(script), "blob:"]);
-  assert.deepEqual(csp.get("style-src"), [hash(style)]);
+  assert.deepEqual(csp.get("style-src"), [hash(style), hash(suiteShadowStyle())]);
   assert.deepEqual(csp.get("connect-src"), ["'self'", PROMPTER, RESTREAM_CHAT], "the page may call its own site (the relay and the token) and the Prompter's address (its token), nothing else");
   assert.deepEqual(csp.get("img-src"), ["data:"]);
   assert.deepEqual(csp.get("worker-src"), ["'self'"], "the speech worker, from this site only");

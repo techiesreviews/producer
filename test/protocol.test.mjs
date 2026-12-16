@@ -185,7 +185,7 @@ test("guard: no src/ file but src/protocol.mjs types a tool or cue name, a proto
   const found = [];
   for (const file of sourceFiles()) {
     const name = relative(root, file);
-    if (name === "src/protocol.mjs") continue;
+    if (name === "src/protocol.mjs" || name.startsWith("src/suite/")) continue;
     const lines = code(readFileSync(file, "utf8")).split("\n");
     for (const [i, line] of lines.entries()) for (const [re, what] of HAND_TYPED) if (re.test(line)) found.push(`${name}:${i + 1} types ${what}`);
   }

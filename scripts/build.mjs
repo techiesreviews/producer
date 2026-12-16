@@ -18,7 +18,10 @@ const root = resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(join(root, file), "utf8");
 
 /** Stylesheets inlined into the page's one style block, in this order. */
-export const STYLES = ["src/theme.css", "src/app.css"];
+export const STYLES = ["src/suite/tokens.css", "src/theme.css", "src/app.css"];
+
+/** Vendored Techies Suite switcher script, inlined in its own scope after the page app. */
+export const SUITE_SCRIPT = "src/suite/suite-nav.js";
 
 /**
  * Page modules inlined into the page script, in this order, without `export`; then src/app.js. A file (src/app.js
@@ -67,6 +70,22 @@ export function pageScript(files = INLINED, source = read) {
   return `\n(() => {\n${modules.join("\n")}\n${dropImports("src/app.js", source("src/app.js"), files, source)}\n})();\n`;
 }
 
+/** Inline the vendored Techies Suite switcher in its own function scope, without ES module exports. */
+export function suiteScript(source = read) {
+  const raw = source(SUITE_SCRIPT);
+  if (/^\s*import\s/m.test(raw)) throw new Error(`${SUITE_SCRIPT} must not contain import statements`);
+  const stripped = raw.replace(/^export (?=(async )?function |const |let |class )/gm, "");
+  if (/^export\b/m.test(stripped)) throw new Error(`${SUITE_SCRIPT} has an export form the build cannot strip`);
+  return `(() => {\n${stripped}\n})();`;
+}
+
+/** The shadow-DOM stylesheet inside suite-nav.js, pinned by hash in style-src. */
+export function suiteShadowStyle(source = read) {
+  const match = source(SUITE_SCRIPT).match(/^const SHEET_CSS = `([\s\S]*?)`;$/m);
+  if (!match) throw new Error(`${SUITE_SCRIPT} is missing const SHEET_CSS = \`...\`;`);
+  return match[1];
+}
+
 const sha256 = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
 /** The download size on the speech button, in whole megabytes (82 MB). */
@@ -78,7 +97,8 @@ export function build(dir = join(root, "dist"), { host = LIVE_HOST, speechDir = 
   const marks = { style: "<style>/*@CSS@*/</style>", script: "<script>/*@APP@*/</script>", size: "<!--@SPEECH_SIZE@-->" };
   for (const mark of Object.values(marks)) if (!page.includes(mark)) throw new Error(`src/page.html is missing ${mark}`);
   const style = pageStyle();
-  const script = pageScript();
+  const shadowStyle = suiteShadowStyle();
+  const script = `${pageScript()}${suiteScript()}\n`;
   if (/<\/style/i.test(style)) throw new Error("page style must not contain </style");
   if (/<\/script/i.test(script)) throw new Error("page script must not contain </script");
   const html = page.replace(marks.style, () => `<style>${style}</style>`).replace(marks.script, () => `<script>${script}</script>`).replace(marks.size, speechMegabytes());
@@ -89,7 +109,7 @@ export function build(dir = join(root, "dist"), { host = LIVE_HOST, speechDir = 
     // itself from its own pinned script; no file of this site (the speech engine's bundles included) or any other site
     // can run as a page script.
     `script-src ${sha256(script)} blob:`,
-    `style-src ${sha256(style)}`,
+    `style-src ${sha256(style)} ${sha256(shadowStyle)}`,
     "img-src data:",
     // This site: its relay (/api/relay, a WebSocket) and its token (/api/agent-token). And the Prompter's token route
     // only (TOOLS-464, src/prompter-link.mjs: "Show questions on my Prompter too"), by its exact address, no wildcard.
