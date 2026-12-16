@@ -21,6 +21,7 @@ const SUITE_URLS = [
   "https://producer.techies.tools",
   "https://video.techies.tools",
   HELPER,
+  "https://preview-$1.techies.tools$2",
   "https://techies.tools/apps",
 ];
 const appScript = pageScript();
