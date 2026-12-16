@@ -39,7 +39,8 @@ const UNOPENED = ["ready", "blocked", "held"];
  * States: off, fetching (the token is on its way), ready (token in hand, no tab yet), failed (no token), blocked (the
  * browser stopped the new tab; open() again from a fresh click), held (the copy failed: the tab waits for a click on the
  * switch), opened (the tab is loading), then the tab's own: waiting (for the agent), on (the agent is linked there),
- * elsewhere (a newer Prompter tab took it), ended (the tab disconnected or was closed).
+ * elsewhere (a newer Prompter tab took it), ended (the tab disconnected or was closed), stopped (intentional Stop;
+ * explicit Retry can prepare a fresh connection).
  * Use: `prepare()` in the connect click (resolves to the token or null, null too after PROMPTER_TOKEN_MS), `open()` once
  * the click's copy is done (`hold()` when it failed),
  * `heard(event)` for each window message, `disconnect()` for Disconnect, leaving the page or a failed connection.
@@ -279,7 +280,7 @@ export function createPrompterLink({ net, onChange, onTaps = () => {}, timers = 
     link.token = null;
     link.tab = null;
     link.sent = false;
-    set(recover ? "failed" : "off");
+    set(recover ? "stopped" : "off");
   }
 
   return { prepare, open, hold, heard, disconnect, view, project, setProjectionEnabled };

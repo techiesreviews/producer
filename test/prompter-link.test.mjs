@@ -289,10 +289,10 @@ test('Stop retires the target and offers explicit recovery without retaining the
   await link.prepare(); link.open(); from({ type: PROMPTER_MESSAGES.ready });
   from({ type: PROMPTER_MESSAGES.link, state: 'on' });
   link.disconnect({ retry: true });
-  assert.equal(link.view().state, 'failed', 'the existing Retry control must remain reachable after Stop');
+  assert.equal(link.view().state, 'stopped', 'intentional Stop has its own recovery state');
   assert.equal(win.posted.at(-1).data.type, PROMPTER_MESSAGES.disconnect);
   from({ type: PROMPTER_MESSAGES.link, state: 'on' });
-  assert.equal(link.view().state, 'failed', 'late state from the retired target cannot restore readiness');
+  assert.equal(link.view().state, 'stopped', 'late state from the retired target cannot restore readiness');
   assert.equal(calls.open.length, 1, 'neither Stop nor late target state opens a tab');
   await link.prepare();
   assert.equal(calls.token, 2, 'explicit recovery needs a fresh target token request');
