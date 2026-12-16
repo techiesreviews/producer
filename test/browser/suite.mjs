@@ -134,7 +134,11 @@ async function dispatchSynthetic(page) {
       detail: { id: "helper-video", video: { title: "Helper Show" } },
     }));
   });
-  await page.waitForTimeout(400);
+  // Deliberate fixed wait, not a stand-in for a locator: the built page has no listener for either event, so this
+  // window is where a delayed side effect of a reintroduced listener (a queued task, timer or request) would show
+  // up before the absence checks below. It bounds that observation at 400 ms; it does not prove absence, and a
+  // slower effect falls outside it.
+  await page.waitForTimeout(400); // deliberate: bounded window for delayed side effects; not proof of absence
 }
 
 export async function run({ browser, base }) {
