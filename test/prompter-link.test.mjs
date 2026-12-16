@@ -283,3 +283,20 @@ test("a closed tab is not kept: the next round gets a new token and tab", async 
   assert.equal(calls.token, 2);
   assert.equal(calls.open.length, 2);
 });
+
+test('Stop retires the target and offers explicit recovery without retaining the old token or pending cue', async () => {
+  const { link, calls, win, from } = rig();
+  await link.prepare(); link.open(); from({ type: PROMPTER_MESSAGES.ready });
+  from({ type: PROMPTER_MESSAGES.link, state: 'on' });
+  link.disconnect({ retry: true });
+  assert.equal(link.view().state, 'failed', 'the existing Retry control must remain reachable after Stop');
+  assert.equal(win.posted.at(-1).data.type, PROMPTER_MESSAGES.disconnect);
+  from({ type: PROMPTER_MESSAGES.link, state: 'on' });
+  assert.equal(link.view().state, 'failed', 'late state from the retired target cannot restore readiness');
+  assert.equal(calls.open.length, 1, 'neither Stop nor late target state opens a tab');
+  await link.prepare();
+  assert.equal(calls.token, 2, 'explicit recovery needs a fresh target token request');
+  link.disconnect(); link.open();
+  assert.equal(calls.open.length, 1, 'Disconnect cancels pending recovery before it can open');
+  assert.equal(link.view().state, 'off');
+});

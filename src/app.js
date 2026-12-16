@@ -862,7 +862,8 @@ function syncCoaching(sound = session.view()) {
   const part = run?.rows.findIndex(r => r.state === 'now') ?? -1;
   const before = coaching.context().listening;
   const changed = coaching.state({ listening: sound.listening && !ending.at, connected: agent.view().state === 'on', manual: questions.view().main?.from === 'picked', part: part < 0 ? null : part + 1, secondsLeft: part < 0 ? 0 : run.rows[part].left });
-  if (solo && before && !sound.listening) prompter.disconnect();
+  // Stop revokes delivery; the existing Retry control offers a fresh link without opening a tab on Listen.
+  if (solo && before && !sound.listening) prompter.disconnect({ retry: prompterOn && !ending.at });
   // Every state check owns its redraw, including checks made while preparing agent/chat context.
   if (changed && solo) renderCard();
   return changed;

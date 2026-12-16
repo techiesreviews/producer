@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { standIns } from './solo.mjs';
+import { run as restart } from './prompter-restart.mjs';
 const TARGET = 'https://prompter.techies.tools';
 const TOKEN = ['tp1', 'standin', 'A'.repeat(32)].join('-');
 export async function run({ browser, base, out, widths = [390, 1366] }) {
@@ -69,5 +70,7 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     checks.push(`${name}: guest Retry copies both connections and opens the matching target, with connection tooltip initially visible; subsequent guest tab switches send no browser clear`);
     await context.close();
   }
-  return { checks, screenshots };
+  const restarted = await restart({ browser, base, out, widths, paceNextSuite: true });
+  checks.push(...restarted.checks); screenshots.push(...restarted.screenshots);
+  return { checks, screenshots, ...(restarted.skipped ? { skipped: restarted.skipped } : {}) };
 }
