@@ -72,7 +72,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
   function fail(message) {
     const old = pair; pair = null; epoch++; clear();
     set("failed", message);
-    if (old) void revoke(old).catch(() => {});
+    if (old) void revoke(old).catch(() => {}); // The failed session is stopped and its error is visible; best-effort cleanup must not replace that failure.
   }
   function dropped(socket, version) {
     if (ws !== socket || version !== epoch) return;
@@ -138,7 +138,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
   }
   async function accept(value, version) {
     if (!value || typeof value.accessToken !== "string" || typeof value.refreshToken !== "string" || !Number.isFinite(value.expiresIn) || value.expiresIn < 60) throw Error("session");
-    if (version !== epoch) { await revoke(value).catch(() => {}); return; }
+    if (version !== epoch) { await revoke(value).catch(() => {}); return; } // This obsolete grant was never adopted; cleanup failure must not change the newer session or expose token details.
     pair = value;
     timers.clearTimeout(retryJob);
     timers.clearTimeout(refreshJob);
