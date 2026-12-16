@@ -35,6 +35,41 @@ test("direct chat works without AI; consent binds picks to a session and known m
   assert.equal(chat.view().messages.length, 0);
 });
 
+test("R1-3: delayed direct picks cannot enter the own-agent alternative", () => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const message = { author: "Sample viewer", text: "How do we begin?", key: "direct-first" };
+  chat.directMessage(message);
+  chat.setPicks(true);
+  const session = chat.aiContext().session;
+  chat.disconnect({ clear: true });
+  chat.ask("Sample agent", () => true);
+  assert.match(chat.agentPost({ chatSession: session, messages: [{ author: message.author, text: message.text, pick: "Old pick" }] }).error, /earlier|direct/);
+  assert.equal(chat.view().messages.length, 0);
+  assert.equal(chat.view().pick, null);
+  assert.equal(chat.agentPost({ messages: [{ author: "Agent viewer", text: "New question?" }] }).result.shown, 1);
+  chat.disconnect();
+});
+
+test("R1-7: direct message IDs distinguish identical messages, including reconnect replay", () => {
+  const chat = createChat();
+  const message = { author: "Sample viewer", text: "How do we begin?", time: "2026-12-15T19:00:00Z" };
+  chat.directState("waiting");
+  chat.directMessage({ ...message, key: "source-1" });
+  chat.directMessage({ ...message, key: "source-2" });
+  assert.equal(chat.view().messages.length, 2);
+  chat.mark(chat.view().messages[0].id, "answered", "0:15");
+  chat.directState("reconnecting");
+  chat.directMessage({ ...message, key: "source-1" });
+  assert.equal(chat.view().messages.length, 2);
+  assert.equal(chat.view().messages[0].s, "answered");
+  chat.setPicks(true);
+  const context = chat.aiContext();
+  assert.equal(context.messages.length, 1);
+  assert.equal(chat.agentPost({ chatSession: context.session, messages: [{ ...context.messages[0], pick: "Still open" }] }).result.shown, 1);
+  assert.equal(chat.view().pick.id, chat.view().messages[1].id);
+});
+
 const msg = (text, over = {}) => ({ author: "Person 1", platform: "YouTube", text, time: "2026-12-01T19:20:00Z", ...over });
 
 /** A chat the host connected, on fake timers. */
