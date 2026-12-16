@@ -321,12 +321,13 @@ export async function run({ browser, base, out }) {
     await shot("live", phone ? "#chat" : null);
     ok(`${name}: Skip in the chat, Questions only, Said moves the plan on`);
 
-    // ---- A failed agent alternative releases the primary control for independent direct sign-in.
+    // ---- A failed agent alternative keeps its live retry; setup also retains independent direct sign-in.
     await relayCall("post_chat", { problem: "Restream connection lost." });
     const retry = page.locator("#chatState button");
     assert.equal(await retry.isVisible(), true, `${name}: the primary control remains in the panel`);
-    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["i Restream chat · not available yet", "Restream sign-in is not configured for this address yet."], `${name}: the primary control returns to direct sign-in, honestly unavailable without configuration`);
+    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: the live control keeps the failed source and its retry`);
     await press(page.locator("#backBtn"));
+    assert.deepEqual([await text("#chatBtn"), await page.locator("#chatBtn").getAttribute("data-tip")], ["i Restream chat · not available yet", "Restream sign-in is not configured for this address yet."], `${name}: setup keeps independent direct sign-in, honestly unavailable without configuration`);
     const alternative = page.locator("#chatAgentBtn");
     assert.deepEqual([await text("#chatAgentBtn"), await alternative.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: the explicit agent alternative retains its retry and reason`);
     if (phone) await press(alternative); else { await alternative.focus(); await page.keyboard.press("Enter"); }
@@ -342,7 +343,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await text("#chatState button"), "i Restream chat · not available yet", `${name}: ending the alternative restores direct sign-in`);
     assert.match((await relayCall("post_chat", { messages: [] })).error, /switched it off/, `${name}: the agent hears the chat is off`);
     assert.equal(await text("#qMain"), "Look first, then act", `${name}: the plan and card remain as they were`);
-    ok(`${name}: a failed alternative releases direct sign-in; explicit agent retry preserves the show and report`);
+    ok(`${name}: a failed alternative keeps live retry and setup direct sign-in; explicit agent retry preserves the show and report`);
 
     // ---- End & report: the viewer questions answered and not answered, the points not said; the agent hears the chat is off.
     await press(page.locator("#endBtn"));

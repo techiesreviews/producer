@@ -90,6 +90,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const link = { phase: "off", name: "", reason: "", note: "", timer: 0, asked: false };
   const messages = [];
   const byKey = new Map();
+  const simulatedIds = new Set();
   let nextId = 1;
   let card = null; // the id of the question on the card
   let pickSeq = 0;
@@ -102,18 +103,37 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const failed = (reason) => { stopTimer(); Object.assign(link, { phase: "failed", reason, note: "" }); };
 
   const messageKey = (m) => `${m.author}\n${m.platform ?? ""}\n${m.time ?? ""}\n${m.text}`.toLowerCase();
-  function add(m, stamp, key = messageKey(m)) {
+  const signatureOf = (m) => messageKey({ author: m.who, platform: m.where, time: m.time, text: m.text });
+  function remove(got) {
+    messages.splice(messages.indexOf(got), 1);
+    for (const [key, row] of byKey) if (row === got) byKey.delete(key);
+    simulatedIds.delete(got.id);
+    if (card === got.id) card = null;
+  }
+  function add(m, stamp, key = messageKey(m), simulated = false) {
     let got = byKey.get(key);
+    if (!got && !simulated) {
+      const signature = messageKey(m);
+      // The agent has no source IDs. Reconcile its replay with the first matching genuine row.
+      // A new direct ID may claim a legacy row once; it must never merge two distinct direct IDs.
+      got = messages.find((row) => !simulatedIds.has(row.id) && signatureOf(row) === signature
+        && (!key.startsWith("direct:") || !row.key.startsWith("direct:")));
+      if (got) {
+        byKey.set(key, got);
+        if (key.startsWith("direct:")) got.key = key;
+      }
+    }
     const question = m.question ?? (got ? got.q : chatIsQuestion(m.text));
     if (!got) {
       // Past the cap the oldest plain message goes (a question always stays), so the newest chat keeps coming.
       if (messages.length >= CHAT_KEPT) {
         const old = messages.findIndex((x) => !x.q);
-        if (old >= 0) byKey.delete(messages.splice(old, 1)[0].key);
+        if (old >= 0) remove(messages[old]);
       }
       got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q: false, s: "", doneAt: "", done: 0, pick: "", picked: 0 };
       messages.push(got);
       byKey.set(key, got);
+      if (simulated) simulatedIds.add(got.id);
     }
     // The agent's pick makes it a question it found worth asking; a pick on a question already done is let go.
     if ((question || m.pick) && !got.q) { got.q = true; got.s = "open"; }
@@ -130,10 +150,13 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       direct = true; stopTimer();
       Object.assign(link, { phase, reason, name: "Restream", asked: true });
     },
-    directMessage(message, at = "") {
+    directMessage(message, at = "", { simulated = false } = {}) {
       if (!direct || link.phase === "off") return;
-      add(message, at, message.key ? `direct:${message.key}` : messageKey(message));
+      add(message, at, simulated ? `demo:${messageKey(message)}` : message.key ? `direct:${message.key}` : messageKey(message), simulated);
       link.phase = "on";
+    },
+    discardSimulated() {
+      for (const row of [...messages]) if (simulatedIds.has(row.id)) remove(row);
     },
     setPicks(yes) {
       consent = yes ? crypto.randomUUID() : "";
@@ -189,7 +212,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       stopTimer();
       consent = "";
       for (const m of messages) m.pick = "";
-      if (clear) { messages.length = 0; byKey.clear(); card = null; }
+      if (clear) { messages.length = 0; byKey.clear(); simulatedIds.clear(); card = null; }
       Object.assign(link, { phase: "off", reason: "", note: "" });
     },
 
@@ -236,6 +259,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
         reason: link.reason,
         note: link.note,
         asked: link.asked,
+        picksEnabled: direct && Boolean(consent),
         messages: messages.map((m) => ({ ...m })),
         card: onCard ? { ...onCard } : null,
         pick: pick ? { ...pick } : null,
@@ -258,8 +282,8 @@ export function chatButton({ stream, agent, chat, name, inPanel = false }) {
   if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat. Press to disconnect.`, off: "" };
   if (chat.phase === "waiting") return { state: "busy", text: "Chat · waiting for your live stream", tip: `${chat.name || name}: ${chat.note}. The chat shows once you are live. Press to disconnect.`, off: "" };
   if (chat.phase === "asking" && (agent === "on" || agent === "waiting")) return { state: "busy", text: "Connecting chat…", tip: `Waiting for ${chat.name || name} to read your Restream chat.`, off: "" };
+  if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: ["on", "waiting"].includes(agent) ? "" : noAgent };
   if (agent === "elsewhere") return { state: null, text: label, tip: "", off: "Your agent is connected in another tab." };
   if (agent !== "on") return { state: null, text: label, tip: "", off: noAgent };
-  if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: "" };
   return { state: null, text: label, tip: `${name} reads your Restream chat with its own Restream connection and shows it here. Nothing is stored.`, off: "" };
 }

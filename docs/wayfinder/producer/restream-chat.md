@@ -38,7 +38,10 @@ Token pairs live in the tab. Refresh replaces both tokens and the socket. Discon
 clears the tab's credentials and viewer data and asks Restream to revoke the pair. A delayed exchange or refresh
 after disconnect is discarded and its new pair is revoked. A failed revocation is disclosed in the control's tooltip.
 Reloading requires sign-in again. Failed reconnects and failed or cancelled sign-in retries retain the current
-show's question ledger, including answered and skipped questions. Explicit sign-out or source reset clears it.
+show's question ledger, including answered and skipped questions. Cancelling after popup approval, during the
+exchange or before the first socket opens also keeps the ledger. The first socket opening establishes the session.
+Explicit sign-out from that session clears the ledger, including during a later refresh or reconnect. A source reset
+also clears it.
 End & report stops the connection while retaining questions for the report. A temporary availability-probe
 failure offers retry; an explicit missing-configuration response keeps sign-in unavailable.
 
@@ -47,7 +50,10 @@ oversized messages, bots and private whispers. It displays text without markup a
 Deduplication uses the source message identifier when supplied, otherwise source, connection, time, author and text.
 Restream warns that `eventIdentifier` alone is not unique. Reconnect backs off from 1 to 30 seconds and stops
 after six failed attempts. Missing heartbeats trigger reconnect after 60 seconds. Distinct message identifiers
-remain distinct in the ledger even when author, text and timestamp match. Each destination is tracked by
+remain distinct in the ledger even when author, text and timestamp match. On source changes, the agent's replay
+matches the existing author, platform, time and text because its protocol has no source message ID. It uses the
+first matching genuine row and retains the host's answer, skip, completion time and order. The first direct identity
+can attach to an agent row; a second distinct direct identity creates a separate row. Each destination is tracked by
 `connectionIdentifier`, with its current `connectionUuid`. A close removes only the matching current UUID.
 Late closes for replaced connections are ignored. A valid replacement clears that destination's warning.
 
@@ -57,14 +63,18 @@ AI picks starts off. When enabled with a connected agent, the existing relay sup
 questions as `viewerChat`, with a fresh consent session. The agent copies a known question into `post_chat`,
 adds its reason as `pick` and copies the session into `chatSession`. It must not retrieve chat itself in this mode.
 Producer rejects invented messages and replies from earlier consent sessions. Opt-out and disconnect clear picks.
-Sharing can always be switched off while enabled, including when the agent goes quiet. Both MCP and the
+Sharing can always be switched off while enabled, including when the agent goes quiet or a refreshed socket
+is still connecting. Consent stays visibly on until
+the host opts out or a disconnect ends it; temporary delivery availability cannot change that setting. Both MCP and the
 copied-command polling path carry consented questions without waiting for speech. Tagged direct-chat replies
 are rejected in the agent alternative. The host still presses Use. The transcript and ordinary prepared-question assistant retain their existing behavior.
 
 Read through my agent is the explicit earlier alternative. It shares chat with that agent's provider and uses
 the existing `read_chat` cue and `post_chat` tool. It starts only when the host chooses it. Direct chat remains
-independent of an agent disconnect. Ending or failing the alternative leaves direct sign-in usable without an
-agent. No new model subscription, AI service or external chat write is introduced.
+independent of an agent disconnect. A failed alternative keeps its reason and retry on the live control. An
+explicit retry can wait for an agent that went quiet without showing it as connected. Setup keeps direct sign-in
+usable without an agent; ending the alternative restores direct sign-in on both screens.
+No new model subscription, AI service or external chat write is introduced.
 
 ## Evidence and remaining checks
 
@@ -76,7 +86,8 @@ light and dark. It proves manual question use and timer operation with AI discon
 real captures, contact sheets and measured layout findings for `kit ux`.
 
 Load demo show includes generic simulated viewer messages. The control names the simulation. It never signs in.
-The demo has no episode, client payload or account details.
+The demo has no episode, client payload or account details. Its simulated rows have separate identities and
+are removed when either real source is chosen. Genuine show history is retained through that transition.
 
 Fixtures are not authorized real accounts. Still required after configuration and independent review:
 sign in and out with two authorized accounts, deliver one actual viewer message once, interrupt and recover

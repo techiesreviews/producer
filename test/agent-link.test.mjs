@@ -848,3 +848,16 @@ test("with the viewer chat on, a held wait that runs out says chatOn, so the age
   assert.match(r.content[0].text, /post_chat/);
   link.disconnect();
 });
+
+test("R2-9: an explicit chat retry queues for a quiet connected agent without claiming it is connected", async () => {
+  const { link, call, connect, timers } = setup();
+  await connect();
+  assert.equal(link.send({ cue: CUE_NAMES.chat, transcript: [] }), false, "an agent that has never called cannot read chat");
+  await call("get_context"); await timers.tick(AGENT_QUIET_MS);
+  assert.equal(link.view().state, "waiting");
+  assert.equal(link.send({ cue: CUE_NAMES.chat, transcript: [] }), true);
+  assert.equal(link.view().state, "waiting", "queuing retry cannot fake an active agent");
+  const cue = (await call("wait_for_cue", { seq: 0 })).body.result.structuredContent;
+  assert.equal(cue.cue, CUE_NAMES.chat);
+  link.disconnect();
+});
