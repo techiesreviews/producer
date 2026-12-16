@@ -20,8 +20,12 @@ const read = (file) => readFileSync(join(root, file), "utf8");
 /** Stylesheets inlined into the page's one style block, in this order. */
 export const STYLES = ["src/suite/tokens.css", "src/theme.css", "src/app.css"];
 
-/** Vendored Techies Suite switcher script, inlined in its own scope after the page app. */
+/** Vendored Techies Suite scripts, inlined in their own scopes after the page app. */
 export const SUITE_SCRIPT = "src/suite/suite-nav.js";
+export const SUITE_SCRIPTS = ["src/suite/video-folder.js", "src/suite/suite-nav.js"];
+
+/** The optional local LexTop Studio Helper address (127.0.0.1:47830), pinned in connect-src. */
+export const HELPER_ORIGIN = "http://127.0.0.1:47830";
 
 /**
  * Page modules inlined into the page script, in this order, without `export`; then src/app.js. A file (src/app.js
@@ -29,7 +33,7 @@ export const SUITE_SCRIPT = "src/suite/suite-nav.js";
  * page's one scope, so the build checks the name is exported there and drops the line. Any other import form, and an
  * aliased name (`a as b`), stops the build.
  */
-export const INLINED = ["src/browser.mjs", "src/listen.mjs", "src/web-speech.mjs", "src/audio-tap.mjs", "src/listening.mjs", "src/runorder.mjs", "src/protocol.mjs", "src/chat.mjs", "src/restream-link.mjs", "src/cues.mjs", "src/questions.mjs", "src/coaching.mjs", "src/find.mjs", "src/report.mjs", "src/ui/tooltip.mjs", "src/agent-ways.mjs", "src/agent-message.mjs", "src/script-reader.mjs", "src/agent-load.mjs", "src/demo.mjs", "src/showplan.mjs", "src/prompter-link.mjs", "src/agent-link.mjs", "src/showphase.mjs", "src/connect-copy.mjs"];
+export const INLINED = ["src/browser.mjs", "src/listen.mjs", "src/web-speech.mjs", "src/audio-tap.mjs", "src/listening.mjs", "src/runorder.mjs", "src/protocol.mjs", "src/chat.mjs", "src/restream-link.mjs", "src/cues.mjs", "src/questions.mjs", "src/coaching.mjs", "src/find.mjs", "src/report.mjs", "src/ui/tooltip.mjs", "src/agent-ways.mjs", "src/agent-message.mjs", "src/script-reader.mjs", "src/agent-load.mjs", "src/demo.mjs", "src/showplan.mjs", "src/prompter-link.mjs", "src/agent-link.mjs", "src/showphase.mjs", "src/connect-copy.mjs", "src/folder-sync.mjs"];
 
 /** The speech worker and the modules it imports, served as they are under /speech/. */
 export const SPEECH_WORKER = ["src/speech/worker.mjs", "src/speech/lanes.mjs", "src/speech/segmenter.mjs", "src/speech/resample.mjs", "src/speech/repeat.mjs"];
@@ -70,13 +74,18 @@ export function pageScript(files = INLINED, source = read) {
   return `\n(() => {\n${modules.join("\n")}\n${dropImports("src/app.js", source("src/app.js"), files, source)}\n})();\n`;
 }
 
-/** Inline the vendored Techies Suite switcher in its own function scope, without ES module exports. */
+/** Inline the vendored Techies Suite scripts in their own function scopes, without ES module exports. */
 export function suiteScript(source = read) {
-  const raw = source(SUITE_SCRIPT);
-  if (/^\s*import\s/m.test(raw)) throw new Error(`${SUITE_SCRIPT} must not contain import statements`);
-  const stripped = raw.replace(/^export (?=(async )?function |const |let |class )/gm, "");
-  if (/^export\b/m.test(stripped)) throw new Error(`${SUITE_SCRIPT} has an export form the build cannot strip`);
-  return `(() => {\n${stripped}\n})();`;
+  return SUITE_SCRIPTS.map((file) => {
+    const raw = source(file);
+    if (/^\s*import\s/m.test(raw)) throw new Error(`${file} must not contain import statements`);
+    const stripped = raw.replace(/^export (?=(async )?function |const |let |class )/gm, "");
+    if (/^export\b/m.test(stripped)) throw new Error(`${file} has an export form the build cannot strip`);
+    const bridge = file === "src/suite/video-folder.js"
+      ? "\nglobalThis.TechiesVideoFolder = Object.freeze({ createHelperClient, openBrowserVideoFolder, DEFAULT_HELPER_URL, LAYOUT_SIX, LAYOUT_FLAT, SIX_ROLE_PATHS, FLAT_ROLE_PATHS });"
+      : "";
+    return `(() => {\n${stripped}${bridge}\n})();`;
+  }).join("\n");
 }
 
 /** The shadow-DOM stylesheet inside suite-nav.js, pinned by hash in style-src. */
@@ -111,9 +120,10 @@ export function build(dir = join(root, "dist"), { host = LIVE_HOST, speechDir = 
     `script-src ${sha256(script)} blob:`,
     `style-src ${sha256(style)} ${sha256(shadowStyle)}`,
     "img-src data:",
-    // This site: its relay (/api/relay, a WebSocket) and its token (/api/agent-token). And the Prompter's token route
-    // only (TOOLS-464, src/prompter-link.mjs: "Show questions on my Prompter too"), by its exact address, no wildcard.
-    "connect-src 'self' https://prompter.techies.tools wss://chat.api.restream.io/ws",
+    // This site: its relay (/api/relay, a WebSocket) and its token (/api/agent-token). The Prompter's token route
+    // (TOOLS-464, src/prompter-link.mjs: "Show questions on my Prompter too"), Restream's receive-only chat socket,
+    // and the optional local LexTop Studio Helper (127.0.0.1:47830), by their exact addresses, no wildcard.
+    `connect-src 'self' https://prompter.techies.tools wss://chat.api.restream.io/ws ${HELPER_ORIGIN}`,
     // The speech worker, from this site only (/speech/worker.mjs).
     "worker-src 'self'",
     "base-uri 'none'",

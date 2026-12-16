@@ -5,20 +5,22 @@ import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync } from "node:fs";
 import vm from "node:vm";
 import { join, resolve } from "node:path";
-import { build, INLINED, LIVE_HOST, pageScript, PREVIEW_HOST, SPEECH_WORKER, suiteScript, suiteShadowStyle } from "../scripts/build.mjs";
+import { build, HELPER_ORIGIN, INLINED, LIVE_HOST, pageScript, PREVIEW_HOST, SPEECH_WORKER, suiteScript, suiteShadowStyle } from "../scripts/build.mjs";
 import { SPEECH_BYTES } from "../scripts/speech-files.mjs";
 
 const scratch = (name) => resolve(import.meta.dirname, "../.scratch", name);
-/** The Prompter's address (TOOLS-464): the one outside address the page may call. */
+/** The Prompter's address (TOOLS-464) and optional local LexTop Studio Helper: the only outside addresses the page may call. */
 const PROMPTER = "https://prompter.techies.tools";
 const RESTREAM_CHAT = "wss://chat.api.restream.io/ws";
+const HELPER = HELPER_ORIGIN;
 const SUITE_URLS = [
+  HELPER,
   "https://thumbnail.techies.tools",
   "https://script.techies.tools",
   "https://prompter.techies.tools",
   "https://producer.techies.tools",
   "https://video.techies.tools",
-  "http://127.0.0.1:47830",
+  HELPER,
   "https://techies.tools/apps",
 ];
 const appScript = pageScript();
@@ -67,9 +69,9 @@ test("the inlined script is one valid program that holds the browser's speech se
   assert.doesNotThrow(() => new vm.Script(script), "no name is declared twice across the inlined files");
   assert.match(script, /function createBrowserSpeech\b/, "the browser's speech service is in the page");
   // The service is the browser's own: the page names no address for it and its policy gains none (connect-src stays this
-  // site and the Prompter's token route).
+  // site, the Prompter's token route, and the optional local Studio Helper).
   assert.doesNotMatch(script, /google\.com|googleapis|gstatic/i);
-  assert.deepEqual(directives(header("Content-Security-Policy")).get("connect-src"), ["'self'", PROMPTER, RESTREAM_CHAT]);
+  assert.deepEqual(directives(header("Content-Security-Policy")).get("connect-src"), ["'self'", PROMPTER, RESTREAM_CHAT, HELPER]);
 });
 
 test("the page's sound runs through the audio tap's worklet, made from the page's own script, never through the old main-thread hook", () => {
@@ -91,7 +93,8 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
   assert.doesNotMatch(appScript, banned);
   assert.doesNotMatch(script, /^\s*(import|export)\s/m, "the inlined script is plain code");
   assert.doesNotMatch(suiteCode, /\b(XMLHttpRequest|EventSource|sendBeacon|sessionStorage|indexedDB|caches|serviceWorker|importScripts|console)\b|\bimport\s*\(/);
-  assert.match(html, /<techies-suite app="producer" placement="header"><\/techies-suite>/, "the suite switcher sits in the header with enable-helper off");
+  assert.match(html, /<techies-suite app="producer" placement="header" enable-helper><\/techies-suite>/, "the suite switcher sits in the header with enable-helper enabled");
+  assert.match(suiteCode, /globalThis\.TechiesVideoFolder = Object\.freeze\(/, "video-folder.js is bundled alongside suite-nav.js and exposes a frozen bridge");
   // Exact network calls: this site's agent token and the relay's WebSocket (card 08), and the Prompter's agent token (TOOLS-464),
   // a simple CORS token request. Solo cue publication uses a bounded authenticated same-site bridge. Nothing else.
   assert.deepEqual([...appScript.matchAll(/\bfetch\b[^)]*\)/g)].map((m) => m[0]), [
@@ -172,14 +175,15 @@ test("the policy pins the page's own script and style by hash and allows nothing
   // The page makes that blob itself from its own pinned script, so no file of this site or any other runs as a script.
   assert.deepEqual(csp.get("script-src"), [hash(script), "blob:"]);
   assert.deepEqual(csp.get("style-src"), [hash(style), hash(suiteShadowStyle())]);
-  assert.deepEqual(csp.get("connect-src"), ["'self'", PROMPTER, RESTREAM_CHAT], "the page may call its own site (the relay and the token) and the Prompter's address (its token), nothing else");
+  assert.deepEqual(csp.get("connect-src"), ["'self'", PROMPTER, RESTREAM_CHAT, HELPER], "the page may call its own site (the relay and the token), the Prompter's address (its token), Restream chat, and the local Studio Helper, nothing else");
   assert.deepEqual(csp.get("img-src"), ["data:"]);
   assert.deepEqual(csp.get("worker-src"), ["'self'"], "the speech worker, from this site only");
   for (const name of ["base-uri", "form-action", "frame-ancestors"]) assert.deepEqual(csp.get(name), ["'none'"], name);
-  // The Prompter's exact address is the one outside address, in connect-src only: no wildcard, nothing else.
+  // Only the Prompter's exact address and the local Studio Helper appear in connect-src: no wildcard, nothing else.
   const page = rules.get("/")["Content-Security-Policy"];
   assert.equal(page.split(PROMPTER).length, 2);
-  assert.doesNotMatch(page.replace(` ${PROMPTER}`, "").replace(` ${RESTREAM_CHAT}`, ""), /\*|unsafe-|https?:|wss?:/);
+  assert.equal(page.split(HELPER).length, 2);
+  assert.doesNotMatch(page.replace(` ${PROMPTER}`, "").replace(` ${RESTREAM_CHAT}`, "").replace(` ${HELPER}`, ""), /\*|unsafe-|https?:|wss?:/);
   assert.equal(header("Cross-Origin-Opener-Policy"), undefined, "no COOP: it would cut the opened Prompter tab off from this page");
 });
 

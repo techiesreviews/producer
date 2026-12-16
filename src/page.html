@@ -14,7 +14,7 @@
 <body>
 
 <header class="top">
-  <techies-suite app="producer" placement="header"></techies-suite>
+  <techies-suite app="producer" placement="header" enable-helper></techies-suite>
   <div class="brand"><span class="brand__mark"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18V6l8 6 8-6v12"/></svg></span>Producer <small id="showLine">· no show loaded yet</small></div>
   <button type="button" class="chip private" data-tip="Only you see this window. Never share it on stream."><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="m4 4 16 16"/></svg><span class="long">Private</span></button>
   <div class="top__end" id="topLive" hidden>
@@ -73,6 +73,7 @@
           <div class="step__ctl">
             <button type="button" class="tb tb--primary" id="loadBtn" aria-disabled="true">Let my agent load it</button>
             <button type="button" class="tb" id="demoBtn" data-tip="Fills in a sample show to try the whole screen. Nothing is stored. You can still change it.">Load demo show</button>
+            <button type="button" class="tb" id="folderBtn" data-tip="Open a video folder to load its run order and save the end report there."><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span id="folderTxt">Open folder</span></button>
             <button type="button" class="tb tb--quiet tb--small" id="planBtn" aria-expanded="false" aria-controls="planBox" data-tip="Paste your show name, guest, questions and run order.">Paste it myself</button>
             <div class="plan" id="planBox" hidden>
               <textarea class="plan__in" id="planIn" rows="7" aria-labelledby="planLabel" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
@@ -191,6 +192,7 @@
       </details>
       <div class="report__act">
         <button class="tb" type="button" id="copyBtn">Copy</button>
+        <button class="tb" type="button" id="saveFolderBtn" data-tip="Saves producer-report.md into the active video folder." hidden><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg><span>Save to folder</span></button>
         <button class="tb tb--big tb--primary" type="button" id="saveBtn" data-tip="Saves a file on your computer. Nothing is kept anywhere else.">Save report</button>
       </div>
     </div>

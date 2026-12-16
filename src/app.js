@@ -22,6 +22,7 @@ import { createPrompterLink, PROMPTER_ORIGIN } from "./prompter-link.mjs";
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
+import { createFolderSync } from "./folder-sync.mjs";
 
 const tooltip = installTooltip();
 const $ = (id) => document.getElementById(id);
@@ -381,6 +382,7 @@ function renderPlan() {
   renderCard();
 }
 planIn.addEventListener("input", () => {
+  folderSync.markUserEdited();
   show.edit(planIn.value);
   if (!show.locked) renderPlan(); // fixed once the show clock runs (lockPlan)
   renderDemo();
@@ -402,6 +404,7 @@ function renderDemo() {
 demoBtn.addEventListener("click", () => {
   if (demoBtn.getAttribute("aria-disabled") === "true") return;
   if (show.pressDemo() === "loaded") {
+    folderSync.markUserEdited();
     planIn.value = show.text;
     renderPlan();
     if (streamName() === "restream" && viewers.view().phase === "off" && restream.view().phase === "off") {
@@ -426,6 +429,7 @@ function renderLoad() {
 function loadFromAgent(args) {
   const answer = show.agentLoad(args, AGENT_WAYS[agentKey()].name);
   if (answer.result) {
+    folderSync.markUserEdited();
     planIn.value = show.text;
     renderPlan();
   }
@@ -441,6 +445,69 @@ loadBtn.addEventListener("click", () => {
 });
 renderDemo();
 renderLoad();
+
+const folderBtn = $("folderBtn");
+const folderIcon = folderBtn.querySelector("svg");
+const saveFolderBtn = $("saveFolderBtn");
+const saveFolderIcon = saveFolderBtn.querySelector("svg");
+const SAVE_FOLDER_TIP = saveFolderBtn.dataset.tip;
+const canPickFolder = () => typeof window.showDirectoryPicker === "function";
+
+const folderSync = createFolderSync({
+  pickDirectory: canPickFolder() ? () => window.showDirectoryPicker() : null,
+  canLoad: () => !show.locked && !phase.running(),
+  hasUserPlan: () => Boolean(show.text.trim()),
+  onPlanLoaded: (text) => {
+    show.edit(text);
+    planIn.value = show.text;
+    renderPlan();
+    renderDemo();
+    renderLoad();
+  },
+  onChange: () => {
+    renderFolder();
+    renderSaveFolder();
+  },
+});
+
+function renderFolder() {
+  const said = folderSync.view({ locked: show.locked || phase.running(), canPick: canPickFolder() });
+  label(
+    folderBtn,
+    said.state,
+    said.off || said.tip || null,
+    ...(said.off ? [offMark(), " "] : []),
+    ...(said.state === "busy" ? [dot("think")] : [folderIcon]),
+    said.text,
+  );
+  switchOff(folderBtn, said.off);
+}
+
+function resetSaveFolder() {
+  label(saveFolderBtn, null, SAVE_FOLDER_TIP, saveFolderIcon, "Save to folder");
+}
+
+function renderSaveFolder() {
+  saveFolderBtn.hidden = !folderSync.active;
+  if (folderSync.active && saveFolderBtn.dataset.state !== "busy" && saveFolderBtn.dataset.state !== "ok") {
+    resetSaveFolder();
+  }
+}
+
+folderBtn.addEventListener("click", () => {
+  if (folderBtn.getAttribute("aria-disabled") === "true" || folderBtn.dataset.state === "busy") return;
+  if (canPickFolder()) folderSync.pickBrowserFolder();
+  else if (folderSync.active) folderSync.reload();
+});
+
+window.addEventListener("techies:helperready", (e) => {
+  folderSync.onHelperReady(e.detail);
+});
+window.addEventListener("techies:videoselect", (e) => {
+  folderSync.onVideoSelect(e.detail);
+});
+renderFolder();
+renderSaveFolder();
 
 const chatBtn = $("chatBtn");
 const chatPanel = $("chat");
@@ -815,6 +882,7 @@ function lockPlan(now) {
   label(planBtn, planBtn.dataset.state || null, "The show has started, so the plan stays as it is.", planBtn.textContent);
   renderLoad();
   renderDemo();
+  renderFolder();
   lockMode();
 }
 
@@ -1596,6 +1664,7 @@ function renderPhase(now) {
   goBtn.textContent = phase.visiting() ? "Back to producer screen" : "Open producer screen";
   renderListening(session.view());
   $("report").hidden = now !== "ended";
+  renderFolder();
   if (now === "live") {
     renderRun();
     renderCard();
@@ -1717,7 +1786,11 @@ function renderReport() {
   const md = reportMarkdown(model);
   if (md === ending.md) return;
   // A saved or copied file no longer holds what the screen shows: the buttons go back to offering it again.
-  if (ending.md) { if (saveBtn.dataset.state !== "busy") resetSave(); resetCopy(); }
+  if (ending.md) {
+    if (saveBtn.dataset.state !== "busy") resetSave();
+    if (saveFolderBtn.dataset.state !== "busy") resetSaveFolder();
+    resetCopy();
+  }
   ending.md = md;
 
   // Each part in its own direction, so a name in a right-to-left script never moves the date around it.
@@ -1800,6 +1873,19 @@ function download(file, text) {
   Object.assign(document.createElement("a"), { href: url, download: file }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+saveFolderBtn.addEventListener("click", async () => {
+  if (!folderSync.active || saveFolderBtn.dataset.state === "busy") return;
+  const text = ending.md;
+  label(saveFolderBtn, "busy", null, dot("think"), "Saving…");
+  const res = await folderSync.saveReport(text);
+  if (text !== ending.md) { resetSaveFolder(); return; }
+  if (res.ok) {
+    label(saveFolderBtn, "ok", `Saved to ${res.path}.`, saveFolderIcon, "Saved ✓ · producer-report.md");
+  } else {
+    label(saveFolderBtn, "error", res.reason || "The file could not be written.", saveFolderIcon, "Not saved · try again");
+  }
+});
+
 // Save report: where the browser lets the host pick the place and name (Chrome, Edge), it asks; elsewhere the file is
 // a download. Either way it holds exactly what the screen shows at the press.
 saveBtn.addEventListener("click", async () => {
