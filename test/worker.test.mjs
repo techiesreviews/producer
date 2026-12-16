@@ -10,7 +10,7 @@ import { FUTURE_SLACK_MS, newToken, relayName, TOKEN_RE } from "../src/token.mjs
 const { default: worker } = await import("../src/worker.mjs");
 const SITE = "https://producer.techies.tools";
 const src = (file) => readFileSync(resolve(import.meta.dirname, "..", file), "utf8").replace(/^\s*\/\/.*$/gm, "");
-const SOURCES = ["src/worker.mjs", "src/relay.mjs", "src/mcp.mjs", "src/limiter.mjs", "src/token.mjs"];
+const SOURCES = ["src/worker.mjs", "src/relay.mjs", "src/mcp.mjs", "src/limiter.mjs", "src/token.mjs", "src/prompter-api.mjs"];
 
 /** A Worker environment with a fake page asset and fake Durable Object namespaces that record what they are asked. */
 function env({ status = "ok" } = {}) {

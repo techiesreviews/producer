@@ -1,6 +1,7 @@
 // The page's relay connection; tokens, cues and answers stay in memory. See docs/wayfinder/producer/agent-relay.md.
 // `net` supplies this site's token() and socket(protocols) calls. Load and chat cues travel alone, outside the
 // question suggestions.
+import { coachingEvidenceMatches } from "./coaching.mjs";
 import { CUE, RELAY_CLOSE, relayProtocols, TOKEN_MAX_AGE_MS, TOOL, WAIT_HOLD_MS } from "./protocol.mjs";
 
 /** No call and no held wait for this long: the agent's loop has stopped, so the page waits for it again. */
@@ -95,6 +96,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
     if (last.position) result.position = last.position;
     if (last.guestName) result.guestName = last.guestName;
     if (last.solo) result.solo = true;
+    if (last.coaching) result.coaching = last.coaching;
     // Whether the agent reads the chat is the chat's state now, not when the cue was queued (the host may have switched it off).
     if (chatOn()) result.chatOn = true;
     const viewerChat = chatContext();
@@ -111,7 +113,8 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
     const kind = test ? "test" : item.cue === CUE.load ? "load" : item.cue === CUE.chat ? "chat" : "show";
     // A second press while the first request still waits is the same request.
     if (kind === "load" || kind === "chat") cues = cues.filter((c) => c.kind !== kind);
-    cues.push({ ...item, seq, test, kind });
+    const coaching = item.coaching ? structuredClone(item.coaching) : undefined;
+    cues.push({ ...item, coaching, seq, test, kind });
     let chars = cues.reduce((n, c) => n + c.transcript.reduce((m, l) => m + l.text.length, 0), 0);
     // The oldest show cue goes first; a waiting Test cue stays, so the Test does not fail for it, and so do a load cue and
     // a chat cue, which hold no text and are the host's requests.
@@ -119,7 +122,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
       if (cues[i].kind !== "show") { i += 1; continue; }
       chars -= cues.splice(i, 1)[0].transcript.reduce((m, l) => m + l.text.length, 0);
     }
-    sent.set(seq, { cue: item.cue, sentAt: now(), test, kind });
+    sent.set(seq, { cue: item.cue, sentAt: now(), test, kind, coaching });
     if (kind === "show") askedSeq = seq;
     if (sent.size > SENT_KEPT) sent.delete(sent.keys().next().value);
     if (held) {
@@ -130,21 +133,27 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
   }
 
   // An answer is taken once: the loop sends the same body again after each idle round. It answers the cue `after`.
-  function take(after, suggestions) {
-    if (!Array.isArray(suggestions) || !suggestions.length) return 0;
-    const key = `${after}|${JSON.stringify(suggestions)}`;
+  function take(after, suggestions, coaching) {
+    suggestions = Array.isArray(suggestions) ? suggestions : [];
+    if (!suggestions.length && !coaching) return 0;
+    const of = sent.get(after);
+    if (coaching && !coachingEvidenceMatches(coaching, of?.coaching)) return 0;
+    const key = `${after}|${JSON.stringify([suggestions, coaching])}`;
     if (answered.has(key)) return suggestions.length;
     answered.add(key);
     if (answered.size > ANSWERS_KEPT) answered.delete(answered.values().next().value);
-    const of = sent.get(after);
+    let accepted = false;
     // The Test's answer stays on the Test button; an older answer never replaces a newer one; the load cue takes none.
-    if (of?.kind === "show" && after > (latest?.seq ?? 0)) {
-      latest = { seq: after, cue: of.cue, suggestions, ms: now() - of.sentAt };
-      suggested(latest);
+    if (of?.kind === "show" && coaching && (after !== askedSeq || after <= (latest?.seq ?? 0))) {
+      suggested({ seq: after, cue: of.cue, suggestions: [], coaching, requested: of.coaching, coverageOnly: true });
+    }
+    if (of?.kind === "show" && (!coaching || after === askedSeq) && after > (latest?.seq ?? 0)) {
+      latest = { seq: after, cue: of.cue, suggestions, ...(coaching ? { coaching, requested: of.coaching } : {}), ms: now() - of.sentAt };
+      accepted = suggested(latest) === true;
     }
     if (of?.kind === "show") settle(after);
     // The Test is done by the answer to its cue, or, while it still runs, by any later answer.
-    if (cue && link.test.state !== "ok" && (after === cue.seq || (link.test.state === "busy" && after > cue.seq))) {
+    if (suggestions.length && cue && link.test.state !== "ok" && (after === cue.seq || (link.test.state === "busy" && after > cue.seq))) {
       timers.clearTimeout(testTimer);
       const first = suggestions[0];
       const sample = typeof first.text === "string" ? first.text : `Question ${first.question}`;
@@ -152,12 +161,13 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
       link.passed = true;
       changed();
     }
-    return suggestions.length;
+    return coaching ? Number(accepted) : suggestions.length;
   }
 
   function onWait(id, args) {
     const asked = Number.isSafeInteger(args.seq) && args.seq >= 0 ? args.seq : 0;
-    take(asked, args.suggestions);
+    if (args.coaching && !coachingEvidenceMatches(args.coaching, sent.get(asked)?.coaching)) return reply(id, { error: `Correct coaching for cue seq ${asked}: use its original revision and only speech line numbers from that cue. Resubmit the corrected answer with the same seq. The cue remains unanswered.` });
+    take(asked, args.suggestions, args.coaching);
     // Questions the host used on the Prompter's strip (TOOLS-347), taken once per call body, as answers are: the copied
     // message's loop sends the same body again on every idle round, and that must never close a question the host has
     // opened again since. (So a second use of the same question before the next cue is not told apart from a repeat.)
@@ -183,7 +193,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
   // The page's answer to each protocol tool (test/protocol.test.mjs holds it to the protocol's list).
   const answers = {
     [TOOL.wait]: (id, a) => onWait(id, a),
-    [TOOL.suggest]: (id, a) => reply(id, { result: { shown: take(handed, a.suggestions) } }),
+    [TOOL.suggest]: (id, a) => reply(id, { result: { shown: take(Number.isSafeInteger(a.seq) ? a.seq : handed, a.suggestions, a.coaching) } }),
     // The seq to wait from: just before the oldest cue the agent has not confirmed, so none is skipped.
     [TOOL.context]: (id) => reply(id, { result: { questions: [], segments: [], ...show(), seq: cues.length ? cues[0].seq - 1 : seq } }),
     [TOOL.load]: (id, a) => reply(id, load(a)),
@@ -224,6 +234,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
       drop();
       if (e.code === RELAY_CLOSE.elsewhere) return set("elsewhere");
       if (e.code === RELAY_CLOSE.ended) return forget();
+      set("waiting");
       // Any other close (a network blip, a Worker restart): try again, waiting longer each time.
       const delay = Math.min(30_000, 1_000 * 2 ** retry++) * (0.75 + Math.random() * 0.5);
       retryTimer = timers.setTimeout(open, delay);
@@ -255,6 +266,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
 
   return {
     view,
+    token: () => link.token,
     canSend,
 
     /** Copy connect message: a fresh token when there is none, the relay opened, and the message's parts. */

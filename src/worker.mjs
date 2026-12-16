@@ -1,7 +1,8 @@
 // Cloudflare Worker: serves the one static page from ./dist (the ASSETS binding) and answers /mcp and /api/*.
-// Only the MCP routes (/mcp and /mcp/<tool>) use the MCP_LIMITER Durable Object; only they and /api/relay reach a RELAY object. It logs nothing,
-// keeps nothing and reads no request body except the MCP routes' own capped one: the page itself accepts GET and HEAD only.
+// Only the MCP routes (/mcp and /mcp/<tool>) use the MCP_LIMITER Durable Object; they, /api/relay and /api/prompter-cue authentication reach a RELAY object. It logs nothing,
+// keeps nothing and reads only capped MCP and Prompter cue bodies: the page itself accepts GET and HEAD only.
 import { clientOf, durableLimiter, memoryLimiter } from "./limiter.mjs";
+import { handlePrompterCue } from "./prompter-api.mjs";
 import { handleMcp } from "./mcp.mjs";
 import { RELAY_CLOSE, RELAY_PROTOCOL, RELAY_TOKEN_PREFIX } from "./protocol.mjs";
 import { checkToken, newToken, relayName, TOKEN_RE } from "./token.mjs";
@@ -58,6 +59,7 @@ export default {
       });
       return handleMcp(request, { limiter: env.MCP_LIMITER && durableLimiter(env.MCP_LIMITER), relayFor, tool });
     }
+    if (pathname === "/api/prompter-cue") return handlePrompterCue(request, { relayFor: token => ({ op: async message => (await relayStub(env, token)).op(message) }) });
     if (pathname === "/api/agent-token") {
       // A new agent token with the Worker's own time inside (see token.mjs). It touches no relay object.
       if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405, { Allow: "POST" });

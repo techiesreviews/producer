@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+import { readShotOptions, bundleShots } from "./producer-shots.mjs";
 import { gzipSync } from "node:zlib";
 
 const [command, ...args] = process.argv.slice(2);
@@ -18,8 +19,8 @@ const landBase = `origin/${settings.branches?.land || "main"}`;
 const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 const kitResult = (status, text) => console.log(`RESULT: ${status} ${oneLine(text)}`);
 const usage = {
-  shots: "Usage: kit shots --steps test/ux/restream.json --width 390,1280 --out DIR\nRuns the real Restream browser fixture and writes its captures, contact sheets and measured layout findings. No account or microphone is used.",
   specs: `Usage: kit specs [suite] [--affected [--base REF]]\nRuns the browser suites in test/browser/ with screenshots (each file one suite; a name runs only the suites whose file name holds it: kit specs page).\n--affected (kit pr uses it) runs the suites the changes since --base (default ${landBase}, from branches.land in scripts/agents/kit.json; committed or not, new files too) can reach, as scripts/agents/specs-affected.mjs says: the page suite for anything under src/, the build, wrangler.jsonc and the suite itself; none for docs (.md) only.\nThe page suite serves the build through the real Worker (src/worker.mjs) on a local port, with the page's own headers as Cloudflare sends them.\nWhat each suite checks: the comments and assertion messages in its file. A failure names error.txt (the full error with the values) in the evidence folder.\nPlaywright: KIT_PLAYWRIGHT_MODULE (the path of its index.mjs), else the one in ~/Projects/native-site-editor-dev/node_modules.`,
+  shots: "Usage: kit shots --steps FILE --width 390,1280 --out DIR\nRuns the configured coaching or Restream browser suites and packages actual PNGs and contact sheets in index.json. No model review or automated layout audit.",
   size: "Usage: kit size\nReports raw and gzip bytes of the built page, the Worker source and the speech worker, and the speech files (count, bytes, largest part). Report only; fails only if a served file is over Cloudflare's 25 MiB per static asset.",
 };
 if (args.includes("--help") || args.includes("-h")) { console.log(usage[command] || "Unknown command"); process.exit(0); }
@@ -29,8 +30,8 @@ if (args.includes("--help") || args.includes("-h")) { console.log(usage[command]
 const playwrightModule = () => [process.env.KIT_PLAYWRIGHT_MODULE, join(homedir(), "Projects/native-site-editor-dev/node_modules/playwright/index.mjs")].find((p) => p && existsSync(p));
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const outArg = args.indexOf("--out");
-const out = command === "shots" && outArg >= 0 ? resolve(args[outArg + 1]) : join(root, ".scratch/producer", `${command}-${stamp}`);
+const capture = command === "shots" ? readShotOptions(args) : null;
+const out = capture ? resolve(root, capture.out) : join(root, ".scratch/producer", `${command}-${stamp}`);
 mkdirSync(out, { recursive: true });
 const run = (cmd, argv) => execFileSync(cmd, argv, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
@@ -50,12 +51,8 @@ try {
     const base = at < 0 ? landBase : args[at + 1];
     if (at >= 0 && (!base || base.startsWith("-") || !args.includes("--affected"))) throw Error(`--base needs a branch or commit after it, and --affected beside it (${usage.specs.split("\n")[0]})`);
     let pick = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "--base");
-    if (command === "shots") {
-      const stepArg = args.indexOf("--steps");
-      if (stepArg < 0 || resolve(root, args[stepArg + 1]) !== join(root, "test/ux/restream.json") || JSON.parse(readFileSync(join(root, "test/ux/restream.json"), "utf8")).suite !== "restream") throw Error(usage.shots);
-      pick = "restream";
-    }
     let names = readdirSync(join(root, "test/browser")).filter((f) => f.endsWith(".mjs")).map((f) => f.slice(0, -4)).filter((n) => !pick || n.includes(pick));
+    if (capture) names = capture.suites;
     if (args.includes("--affected")) {
       const { changedSince, suitesFor } = await import(pathToFileURL(join(root, "scripts/agents/specs-affected.mjs")));
       names = suitesFor(names, changedSince(base, root));
@@ -76,16 +73,14 @@ try {
     cleanups.push(() => browser.close());
     const report = { suites: {} };
     for (const [name, suite] of suites) {
-      const widthArg = args.indexOf("--width");
-      const widths = command === "shots" ? (widthArg >= 0 ? args[widthArg + 1] : "390,1280").split(",").map(Number) : undefined;
-      if (widths?.some((w) => ![390,1280,1366].includes(w))) throw Error("Unsupported capture width");
-      report.suites[name] = await suite.run({ browser, playwright, base: server.base, dist, out, widths });
+      report.suites[name] = await suite.run({ browser, playwright, base: server.base, dist, out, ...(capture ? { widths: capture.widths } : {}) });
       writeFileSync(join(out, "specs.json"), JSON.stringify(report, null, 2));
     }
+    if (capture && !(capture.suites.length === 1 && capture.suites[0] === "restream")) await bundleShots({ browser, out, report });
     const all = Object.values(report.suites);
     console.log(`specs (${names.join(", ")}): ${all.flatMap((r) => r.checks).length} checks passed; ${all.flatMap((r) => r.screenshots).length} screenshots`);
     for (const shot of all.flatMap((r) => r.screenshots)) console.log(`  ${shot}`);
-    if (command === "shots") await shotIndex(browser, report.suites.restream, out);
+    if (capture?.suites.length === 1 && capture.suites[0] === "restream") await shotIndex(browser, report.suites.restream, out);
   } else if (command === "size") {
     const dist = join(out, "dist");
     await buildInto(dist);

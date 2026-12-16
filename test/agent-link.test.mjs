@@ -2,6 +2,9 @@
 // the three states of Copy connect message (waiting, connected, off), a loop that stays connected through idle
 // answers, the Test round trip with its seconds, Disconnect (the agent's next call gets 401) and another tab.
 import { test } from "node:test";
+import { createServer } from "node:http";
+import { spawn } from "node:child_process";
+import { AGENT_LOOP } from "../src/agent-message.mjs";
 import assert from "node:assert/strict";
 import { fakeTimers, pageSockets, relayWith, settle } from "./fakes.mjs";
 import { checkToken, newToken } from "../src/token.mjs";
@@ -18,7 +21,7 @@ const SITE = "https://producer.test";
 let agents = 0;
 
 /** The Worker with this relay behind it, a page link on fake timers, and an agent that calls /mcp with the token. */
-function setup({ tokenReply, tokensOnPageClock = false, show, load, report, chat, chatOn, asked } = {}) {
+function setup({ tokenReply, tokensOnPageClock = false, show, load, report, chat, chatOn, chatContext, asked } = {}) {
   const now = { t: Date.now() };
   const ip = `203.0.113.${(agents++ % 250) + 1}`;
   const kit = relayWith(now);
@@ -34,6 +37,7 @@ function setup({ tokenReply, tokensOnPageClock = false, show, load, report, chat
     report,
     chat,
     chatOn,
+    chatContext,
     asked,
     now: () => now.t,
     timers,
@@ -55,8 +59,14 @@ function setup({ tokenReply, tokensOnPageClock = false, show, load, report, chat
     }), env);
     return { status: res.status, body: await res.json() };
   };
+  const plain = async (name, args = {}) => {
+    issued++;
+    const response = await worker.fetch(new Request(`${SITE}/mcp/${name}`, { method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'cf-connecting-ip': ip }, body: JSON.stringify(args) }), env);
+    assert.equal(response.status, 200); return response.text();
+  };
   const connect = async () => { const r = await link.connect(); token = r?.token; await flush(); return r; };
-  return { now, kit, net, timers, link, seen, call, connect, flush };
+  return { now, kit, net, timers, link, seen, call, plain, connect, flush };
 }
 
 test("Copy connect message gets an eight-hour producer token and waits; the agent's first call shows it connected", async () => {
@@ -767,7 +777,7 @@ test("a solo show's cue says so, so the agent knows to pick viewer questions rat
   link.send({ ...CUE, guestName: undefined, solo: true });
   const r = (await call("wait_for_cue", { seq: 0 })).body.result;
   assert.equal(r.structuredContent.solo, true);
-  assert.match(r.content[0].text, /solo show takes no suggestions/);
+  assert.match(r.content[0].text, /cue:null/);
   link.disconnect();
 });
 
@@ -849,6 +859,128 @@ test("with the viewer chat on, a held wait that runs out says chatOn, so the age
   link.disconnect();
 });
 
+test('unexpected socket loss immediately stops coaching work until a fresh agent call', async () => {
+  const { link, call, connect, net, flush } = setup();
+  await connect(); await call('get_context');
+  assert.equal(link.view().state, 'on');
+  net.sockets[0].server.close(1006, 'network loss'); await flush();
+  assert.equal(link.view().state, 'waiting');
+  assert.equal(link.send({ cue: 'pause', transcript: [], coaching: { revision: 1 } }), false);
+  link.disconnect();
+});
+
+test('a wrong coaching revision cannot consume the sent request or poison its later valid answer', async () => {
+  const { link, call, connect } = setup();
+  await connect(); await call('get_context');
+  const requested = { revision: 3, recent: [{ line: 1, text: 'Original bounded speech.' }] };
+  link.send({ cue: 'pause', transcript: [], solo: true, coaching: requested });
+  const c = (await call('wait_for_cue', { seq: 0 })).body.result.structuredContent;
+  const seen = [];
+  link.onSuggestions(a => { seen.push(a); return true; });
+  const wrong = await call('post_suggestions', { seq: c.seq, coaching: { revision: 4, covered: [{ question: 1, line: 2 }], cue: null } });
+  assert.equal(wrong.body.result.structuredContent.shown, 0);
+  assert.deepEqual(seen, [], 'revision mismatch never reaches cue or coverage mutation');
+  assert.equal(link.suggestion(), null);
+  const valid = await call('post_suggestions', { seq: c.seq, coaching: { revision: 3, covered: [{ question: 1, line: 1 }], cue: null } });
+  assert.equal(valid.body.result.structuredContent.shown, 1);
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].coverageOnly, undefined, 'the genuine reply still owns the live request');
+  assert.deepEqual(seen[0].requested, requested);
+  link.disconnect();
+});
+
+
+test('a guest request cannot borrow later solo speech for cue or coverage', async () => {
+  const { link, call, connect } = setup();
+  await connect(); await call('get_context');
+  link.send({ cue: 'pause', transcript: [{ speaker: 'host', text: 'Original guest speech.' }] });
+  const c = (await call('wait_for_cue', { seq: 0 })).body.result.structuredContent;
+  const seen = []; let settled = 0;
+  link.onSuggestions(a => { seen.push(a); return true; });
+  link.onSettled(() => settled++);
+  const foreign = { revision: 3, covered: [{ question: 1, line: 2 }], cue: { kind: 'followup', idea: 'later', text: 'Who sees the later failure?', part: 1, line: 2, matches: [] } };
+  assert.equal((await call('post_suggestions', { seq: c.seq, coaching: foreign })).body.result.structuredContent.shown, 0);
+  assert.deepEqual(seen, [], 'no original coaching snapshot means no mutation callback');
+  assert.equal(link.answersHeld(), 0);
+  assert.equal(link.suggestion(), null);
+  assert.equal(link.asking(), true);
+  assert.equal(settled, 0);
+  link.disconnect();
+});
+
+for (const transport of ['post_suggestions', 'wait_for_cue']) for (const reference of ['cue', 'coverage']) {
+  test(`${transport}: matching revision with unsent ${reference} cannot consume a coaching request`, async () => {
+    const { link, call, connect, flush, timers } = setup();
+    await connect(); await call('get_context');
+    const requested = { revision: 3, recent: [{ line: 1, text: 'Original bounded speech.' }] };
+    link.send({ cue: 'pause', transcript: [], solo: true, coaching: requested });
+    const c = (await call('wait_for_cue', { seq: 0 })).body.result.structuredContent;
+    const seen = []; let settled = 0;
+    link.onSuggestions(a => { seen.push(a); return true; });
+    link.onSettled(() => settled++);
+    const validCue = { kind: 'followup', idea: 'original', text: 'Who sees the delivery failure?', part: 1, line: 1, matches: [] };
+    const invalid = { revision: 3, covered: [{ question: 1, line: reference === 'coverage' ? 2 : 1 }], cue: { ...validCue, line: reference === 'cue' ? 2 : 1 } };
+    const reply = call(transport, { seq: c.seq, coaching: invalid });
+    if (transport === 'wait_for_cue') { await flush(); await timers.tick(WAIT_HOLD_MS); }
+    await reply;
+    assert.deepEqual(seen, [], 'every reference is validated before any coverage callback');
+    assert.equal(link.suggestion(), null);
+    assert.equal(link.answersHeld(), 0);
+    assert.equal(link.asking(), true);
+    assert.equal(settled, 0);
+    const corrected = await call('post_suggestions', { seq: c.seq, coaching: { ...invalid, covered: [{ question: 1, line: 1 }], cue: validCue } });
+    assert.equal(corrected.body.result.structuredContent.shown, 1);
+    assert.equal(seen.length, 1);
+    assert.equal(link.asking(), false);
+    link.disconnect();
+  });
+}
+
+
+test('actual copied command asks for correction once, preserves a newer cue and accepts corrected speech evidence', async () => {
+  const { link, call, connect, kit } = setup();
+  const { token } = await connect(); await call('get_context');
+  const requested = { revision: 3, recent: [{ line: 1, text: 'Original bounded speech.' }] };
+  link.send({ cue: 'pause', transcript: [], solo: true, coaching: requested });
+  const original = (await call('wait_for_cue', { seq: 0 })).body.result.structuredContent;
+  const newer = { revision: 4, recent: [{ line: 2, text: 'New bounded speech.' }] };
+  link.send({ cue: 'pause', transcript: [], solo: true, coaching: newer });
+  const seen = []; link.onSuggestions(a => { seen.push(a); return true; });
+  let requests = 0;
+  const server = createServer(async (req, res) => {
+    requests++;
+    if (requests > 12) { res.writeHead(429); res.end('Regression harness stopped repeated invalid calls.'); return; }
+    let body = ''; for await (const chunk of req) body += chunk;
+    const answer = await worker.fetch(new Request(`${SITE}/mcp/wait_for_cue`, {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'cf-connecting-ip': '192.0.2.254' }, body,
+    }), { RELAY: { idFromName: n => n, get: () => ({ op: m => kit.relay.op(m) }) } });
+    res.writeHead(answer.status); res.end(await answer.text());
+  });
+  // Use the real Worker and relay, not a shell or response stand-in.
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const run = body => new Promise((resolve, reject) => {
+    const child = spawn('bash', ['-c', AGENT_LOOP], { env: { ...process.env, T: token,
+      U: `http://127.0.0.1:${server.address().port}/mcp`, P: 'wait_for_cue', B: JSON.stringify(body) } });
+    let output = '', error = '';
+    child.stdout.on('data', chunk => { output += chunk; }); child.stderr.on('data', chunk => { error += chunk; });
+    const timer = setTimeout(() => child.kill(), 5000);
+    child.on('error', reject); child.on('close', code => { clearTimeout(timer); code === 0 ? resolve(output) : reject(Error(error || `shell exit ${code}`)); });
+  });
+  try {
+    const invalid = { seq: original.seq, coaching: { revision: 3, covered: [{ question: 1, line: 2 }], cue: null } };
+    const correction = await run(invalid);
+    assert.match(correction, /correct.*coaching/i, 'invalid evidence must end the actual copied loop with an actionable correction');
+    assert.equal(requests, 1, 'no automatic repeated idle calls, even with a newer cue waiting');
+    assert.deepEqual(seen, []); assert.equal(link.answersHeld(), 0); assert.equal(link.asking(), true);
+    const next = await run({ ...invalid, coaching: { ...invalid.coaching, covered: [{ question: 1, line: 1 }] } });
+    assert.match(next, /New bounded speech/, 'the corrected answer gets the still-unanswered newer cue');
+    assert.equal(seen.length, 1); assert.equal(seen[0].coverageOnly, true);
+    assert.equal(link.asking(), true, 'the newer cue still awaits its own answer');
+    const accepted = await call('post_suggestions', { seq: original.seq + 1, coaching: { revision: 4, covered: [], cue: null } });
+    assert.equal(accepted.body.result.structuredContent.shown, 1); assert.equal(link.asking(), false);
+  } finally { link.disconnect(); await new Promise(resolve => server.close(resolve)); }
+});
+
 test("R2-9: an explicit chat retry queues for a quiet connected agent without claiming it is connected", async () => {
   const { link, call, connect, timers } = setup();
   await connect();
@@ -879,4 +1011,23 @@ test("R3-7: chat readiness matches send acceptance and resets on a fresh connect
   await fresh.call("get_context");
   assert.equal(fresh.link.canSend(CUE_NAMES.chat), true);
   fresh.link.disconnect();
+});
+
+
+for (const path of ['MCP', 'copied']) test(`merged dev: ${path} preserves coaching speech bounds and live viewer consent together`, async () => {
+  const coaching = { revision: 3, recent: [{ line: 1, text: 'Original bounded speech.' }] };
+  let viewerChat = { session: 'synthetic-consent', messages: [{ author: 'Demo viewer', text: 'Who can inspect alerts?', platform: 'YouTube' }] };
+  const s = setup({ chatContext: () => viewerChat, show: () => ({ solo: true, coaching, ...(viewerChat ? { viewerChat } : {}) }) });
+  await s.connect();
+  const context = path === 'MCP' ? (await s.call('get_context')).body.result.content[0].text : await s.plain('get_context');
+  assert.match(context, /Original bounded speech/); assert.match(context, /synthetic-consent/); assert.match(context, /Do not fetch chat/);
+  assert.equal(s.link.send({ cue: 'pause', transcript: [], solo: true, coaching }), true);
+  viewerChat = null; // Opt-out after queueing must remove chat without losing the original speech snapshot.
+  const cue = path === 'MCP' ? (await s.call('wait_for_cue', { seq: 0 })).body.result.content[0].text : await s.plain('wait_for_cue', { seq: 0 });
+  assert.match(cue, /Original bounded speech/); assert.doesNotMatch(cue, /synthetic-consent|Who can inspect alerts/);
+  const seen = []; s.link.onSuggestions(answer => { seen.push(answer); return true; });
+  const result = await s.call('post_suggestions', { seq: 1, coaching: { revision: 3, covered: [], cue: null } });
+  assert.equal(result.body.result.structuredContent.shown, 1);
+  assert.deepEqual(seen[0].requested, coaching);
+  s.link.disconnect();
 });

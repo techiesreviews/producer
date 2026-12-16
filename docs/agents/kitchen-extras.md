@@ -23,6 +23,7 @@ file wins.
     real Worker with the page's own headers, then the setup screen in Playwright's Firefox (light and dark; Playwright's Firefox browser must be installed beside it). `speech.mjs` loads the speech model, plays `test/fixtures/two-voices.wav` (two LibriSpeech voices taking turns, 106 s) as a fake microphone and checks the delay (middle under 1.5 s), the word errors (at most 20 %), Stop and Listen, the requests and what is stored, then the sign on a phone, in dark and in Firefox. It also checks the studio tab's sound: a stand-in for the tab picker (and once Chromium's own, answered by the browser), the clip split by speaker into the microphone (the host's turns) and the shared tab (the guest's turns) at once with each text labelled with its own source and none crossed over, and the failed shares; it takes about six minutes. The build fetches the pinned speech files once into `~/.cache/producer-speech` (network on the first run only). `service.mjs` puts a stand-in for the browser's own speech service in place (the real one sends sound to Google, which a check never does) and checks the opt-in, the listening sign, Stop and Listen, a failure, switching back to the model and that nothing is requested or stored. What it checks lives in its file, not here. Screenshots land in
     the evidence folder (`.scratch/producer/specs-<time>/`). Playwright stays outside the repo: set
     `KIT_PLAYWRIGHT_MODULE` (the path of its `index.mjs`), else `~/Projects/native-site-editor-dev/node_modules` is used.
+  - `kit shots --steps docs/agents/coaching.steps.json --width 390,1280 --out <folder>` runs the existing synthetic coaching, two-surface clearing, Prompter recovery and guest-ownership browser flows. It records actual PNGs and up to 12 readable WebP contact sheets in `index.json` for `kit ux`. It uses the installed Playwright and no model. Assertions are real browser checks; automated overlap, contrast and tap-target auditing is not implemented by this adapter. With `KIT_PROMPTER_ROOT`, the guest boundary also uses the actual target relay and queues.
   - `kit size`: bytes of the built page, its headers, the Worker source, the speech worker and the speech files (with the largest served part, which must stay under 25 MiB). Report only.
 - **Shared file:** none.
 - **Docs the shared rulebook names:** no runner guide, issue tracker guide, UX rulebook or routines
@@ -30,7 +31,7 @@ file wins.
 
 ## Visible changes
 
-- **Feature list:** `docs/agents/features.md` (read by `kit ux`). **Screenshots:** `kit specs` (the page suite at desktop and phone, light and
+- **Feature list:** `docs/agents/features.md` (read by `kit ux`). **Screenshots:** `kit specs` and the coaching Steps through `kit shots` (the page suite at desktop and phone, light and
   dark, with the tooltip open, a switched-off choice with its reason, and the setup screen in Firefox). No screen
   is built before Lex approves its mock-up; the approved look is the Producer mock-up.
 - Colours: `test/contrast.test.mjs` checks every text colour of the page on its background, light and dark.

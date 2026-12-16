@@ -78,13 +78,14 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
   const banned = /\b(XMLHttpRequest|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB|caches|serviceWorker|importScripts|cookie|console)\b|\bimport\s*\(/;
   assert.doesNotMatch(script, banned);
   assert.doesNotMatch(script, /^\s*(import|export)\s/m, "the inlined script is plain code");
-  // Three calls: this site's agent token and the relay's WebSocket (card 08), and the Prompter's agent token (TOOLS-464),
-  // a POST with no body and no extra header: a simple CORS request, so the browser sends no preflight. Nothing else.
+  // Exact network calls: this site's agent token and the relay's WebSocket (card 08), and the Prompter's agent token (TOOLS-464),
+  // a simple CORS token request. Solo cue publication uses a bounded authenticated same-site bridge. Nothing else.
   assert.deepEqual([...script.matchAll(/\bfetch\b[^)]*\)/g)].map((m) => m[0]), [
     "fetch(`${PROMPTER_ORIGIN}/api/agent-token`, { method: \"POST\", cache: \"no-store\" })",
+    "fetch('/api/prompter-cue', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15_000)",
     'fetch("/api/agent-token", { method: "POST", cache: "no-store" })',
     'fetch(`/api/restream/${path}`, { method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", keepalive: path === "disconnect", signal: AbortSignal.timeout(12_000)',
-  ], "two fetches: the Prompter's token and this site's");
+  ], "four exact fetches: Prompter token, same-site cue bridge, Producer token and Restream endpoints");
   assertPageSockets(script);
   assert.match(script, /const RS_CHAT_URL = "wss:\/\/chat\.api\.restream\.io\/ws"/);
   assert.match(script, /net\.socket\(`\$\{RS_CHAT_URL\}\?accessToken=/);
@@ -108,7 +109,7 @@ function assertPageSockets(source) {
   // Aliases, computed properties and optional calls introduce or change a reference and fail this contract.
   assert.deepEqual([...source.matchAll(/\bnet\b(?:\.[A-Za-z_$][\w$]*)?/g)].map((m) => m[0]), [
     "net.request", "net.socket", "net", "net.request", "net.socket", "net.request", "net.request", "net.request", "net.request",
-    "net.token", "net.open", "net", "net.token", "net.open", "net", "net", "net.socket", "net.token", "net.socket", "net", "net", "net",
+    "net.token", "net.open", "net", "net.project", "net.token", "net.open", "net", "net", "net.socket", "net.token", "net.socket", "net", "net", "net",
   ], "every network object reference belongs to the authorized transport contract");
   for (const call of [
     'net.socket(`${RS_CHAT_URL}?accessToken=${encodeURIComponent(pair.accessToken)}`)',

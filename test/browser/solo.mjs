@@ -37,7 +37,7 @@ const CHAT = [
 
 // Stand-ins: the microphone and the studio tab (quiet tones), the speech worker (ready at once) and the relay
 // (window.__relay.call(tool, args) plays one agent call; window.__relay.sockets.at(-1).close(4003) ends the token).
-function standIns() {
+export function standIns() {
   const tone = () => {
     const context = new AudioContext();
     const osc = context.createOscillator();
@@ -231,7 +231,10 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#goBtn"));
     assert.equal(await page.locator("#live").isVisible(), true, `${name}: the producer screen shows`);
     assert.equal(await text("#listenSrc"), "host mic", `${name}: only the host's microphone is listened to`);
-    assert.deepEqual(await card(), { title: "Your next point", q: "The late call", why: "Next in your plan.", src: "Point 1 of 3 · your plan", done: "Said", alts: [["Look first, then act", "Point 2"], ["Where your job stops", "Point 3"]] }, `${name}: Your next point with Said and Skip`);
+    assert.equal((await card()).q, "No live cue", `${name}: solo coaching is quiet before speech`);
+    await page.locator('#findIn').fill('late'); await page.locator('#findIn').press('Enter');
+    assert.deepEqual(await card(), { title: "Your point", q: "The late call", why: "Picked by you. Stays here until Said or Skip.", src: "Point 1 of 3 · your plan", done: "Said", alts: [] }, `${name}: a manual point remains available through search`);
+    await page.locator('#findX').click();
     assert.equal(await page.locator("#nextFoot").isVisible(), false, `${name}: no Suggest now on a solo show (as the prototype)`);
     assert.equal(await page.locator("#chat").isVisible(), true, `${name}: the viewer chat panel shows`);
     assert.equal(await text("#chatList .msg .msg__t"), "before", `${name}: a message from before Start says "before", never a show time`);
@@ -283,7 +286,7 @@ export async function run({ browser, base, out }) {
     // An answer with suggestions never changes the host's next point on a solo show: the agent offers viewer questions instead.
     await page.evaluate((seq) => { window.__relay.call("wait_for_cue", { seq, holdMs: 1000, suggestions: [{ text: "Agent's own question?" }, { question: 3 }] }); }, said.seq);
     await page.waitForTimeout(100);
-    assert.deepEqual([(await card()).q, (await card()).why], ["The late call", "Next in your plan."], `${name}: the agent's suggestions leave the solo card alone`);
+    assert.deepEqual([(await card()).q, (await card()).why], ["The late call", "Picked by you. Stays here until Said or Skip."], `${name}: the agent's suggestions leave the solo card alone`);
     // Nor does asked (a question used on the Prompter's strip, TOOLS-347): a solo plan moves on only with Said and Skip.
     await page.evaluate((seq) => { window.__relay.call("wait_for_cue", { seq, holdMs: 1000, asked: [1] }); }, said.seq);
     await page.waitForTimeout(100);
@@ -296,7 +299,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await text('#chatList .msg[data-s="card"] [data-act="card"]'), "On card", `${name}: the chat says On card`);
     await shot("viewer-on-card", "#next");
     await press(page.locator("#alts .alt").first());
-    assert.equal((await card()).title, "Your next point", `${name}: Back to your point takes it off again`);
+    assert.equal((await card()).title, "Your point", `${name}: Back to your point takes it off again`);
     await press(page.locator('#chatList .msg:nth-child(1) [data-act="card"]'));
     assert.equal((await card()).why, "Person 5 · YouTube · asked before the show", `${name}: a question from before Start says so on the card`);
     await press(page.locator('#chatList .msg:nth-child(1) [data-act="card"]'));
@@ -317,7 +320,9 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator("#chatList .msg:not([hidden])").count(), 3, `${name}: Questions only hides the hellos`);
     await press(page.locator("#qOnlyBtn"));
     await press(page.locator("#askedBtn"));
-    assert.equal((await card()).q, "Look first, then act", `${name}: Said moves to the next point`);
+    assert.equal((await card()).q, "No live cue", `${name}: Said returns to silence, without an automatic next point`);
+    await page.locator('#findIn').fill('Look first'); await page.locator('#findIn').press('Enter'); await page.locator('#findX').click();
+    assert.equal((await card()).q, "Look first, then act", `${name}: the host chooses the next reference point`);
     await shot("live", phone ? "#chat" : null);
     ok(`${name}: Skip in the chat, Questions only, Said moves the plan on`);
 
@@ -400,10 +405,10 @@ export async function run({ browser, base, out }) {
       await page.touchscreen.tap(...centre);
       await page.touchscreen.tap(...centre);
     } else await answer.dblclick();
-    assert.equal(await answer.getAttribute("data-state"), "busy", `${name}: the ignored Answered press shows on the button`);
-    assert.ok(await paintedContrast(answer) >= 4.5, `${name}: the ignored-press state meets text contrast`);
-    assert.equal(await page.locator("#nextTitle").textContent(), "Your next point", `${name}: Answered returns to the plan`);
-    assert.equal(await page.locator("#qMain").textContent(), "The late call", `${name}: double Answered leaves Point 1 unspoken`);
+    assert.equal(await answer.getAttribute("aria-disabled"), "true", `${name}: returning to silence switches the control off`);
+    assert.match(await answer.getAttribute('data-tip'), /No point on the card/, `${name}: the disabled control explains why`);
+    assert.equal(await page.locator("#nextTitle").textContent(), "Live cue", `${name}: Answered returns to quiet coaching`);
+    assert.equal(await page.locator("#qMain").textContent(), "No live cue", `${name}: double Answered leaves Point 1 unspoken and never repeats it`);
     assert.match(await page.locator('#chatList [data-act="answered"]').innerText(), /^Answered ✓/, `${name}: only the viewer question is answered`);
     await press(page.locator("#endBtn"));
     assert.equal((await page.locator("#reportStats .stat").nth(1).innerText()).replace(/\s+/g, " "), "0 of 3 points said", `${name}: double Answered says no plan points`);

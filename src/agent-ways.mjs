@@ -20,7 +20,7 @@ export const START = `Be my live-show producer. Use the producer MCP tools, and 
 // that may use both.
 const PROMPTER_ENTRY = "producer-prompter";
 /** The words that open the chat when the Prompter is set up too. */
-export const START_BOTH = `Be my live-show producer. Use the producer MCP tools, and ${TOOL.load} when a cue asks you to load my show. Show my next question on my Prompter with the ${PROMPTER_ENTRY} tools. Keep going until I end the show.`;
+export const START_BOTH = `Be my live-show producer. Use the producer MCP tools, and ${TOOL.load} when a cue asks you to load my show. For guest shows use ${PROMPTER_ENTRY} on my Prompter. Solo cues belong only to Producer. Keep going until I end the show.`;
 
 // `where` is a note on the remove command: Claude Code's entry belongs to the folder the line was run in. `both` is the
 // wording with the Prompter's entry too.

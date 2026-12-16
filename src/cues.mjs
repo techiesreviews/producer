@@ -46,11 +46,12 @@ export function createCues({ send, context = () => ({}), now = () => Date.now(),
   const suggestInMs = () => Math.max(0, last + spaced(o.manualEveryMs) - now());
 
   function fire(cue) {
-    const { position, guestName, solo } = context() ?? {};
+    const { position, guestName, solo, coaching } = context() ?? {};
     const item = { cue, transcript: lines.map((l) => ({ ...l })) };
     if (position) item.position = position;
     if (guestName) item.guestName = guestName;
     if (solo) item.solo = true;
+    if (coaching) item.coaching = coaching;
     if (!send(item)) return false;
     lines = [];
     chars = 0;

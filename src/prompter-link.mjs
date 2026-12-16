@@ -1,3 +1,5 @@
+import { CALL_STATUS } from "./protocol.mjs";
+
 // One click sets up the Prompter too (TOOLS-464, option a): with "Show questions on my Prompter too" on, the connect
 // click also gets a token from the Prompter's own /api/agent-token (it answers CORS for this site's two addresses only),
 // puts it in the copied line or message for the agent, and opens the Prompter linked (`#producer`). The token never
@@ -41,12 +43,141 @@ const UNOPENED = ["ready", "blocked", "held"];
  * Use: `prepare()` in the connect click (resolves to the token or null, null too after PROMPTER_TOKEN_MS), `open()` once
  * the click's copy is done (`hold()` when it failed),
  * `heard(event)` for each window message, `disconnect()` for Disconnect, leaving the page or a failed connection.
+ * `setProjectionEnabled(true)` grants delivery only after the solo show type is locked; guest queues stay agent-owned.
  */
-export function createPrompterLink({ net, onChange, timers = globalThis }) {
+export function createPrompterLink({ net, onChange, onTaps = () => {}, timers = globalThis, now = () => Date.now() }) {
   const link = { state: "off", token: null, tab: null, sent: false, round: 0, pending: null, watch: 0 };
   const set = (state) => { if (link.state !== state) { link.state = state; onChange(view()); } };
   const view = () => ({ state: link.state });
   const unwatch = () => { if (link.watch) timers.clearInterval(link.watch); link.watch = 0; };
+
+  let projection = Promise.resolve();
+  let projecting = false;
+  let wanted = 0;
+  let lastCue = '';
+  let desired = null;
+  let clears = 0;
+  let cleared = 0;
+  let connection = 0;
+  let projectionEnabled = false;
+  let ownership = 0;
+  let reclaiming = false;
+  // The host's show type explicitly grants browser ownership. Guest queues belong to the agent.
+  function setProjectionEnabled(enabled) {
+    if (projectionEnabled === enabled) return;
+    projectionEnabled = enabled;
+    ownership++;
+    desired = null; wanted++; lastCue = ''; clears = enabled && reclaiming ? 1 : 0; cleared = 0;
+    resumeProjection?.();
+  }
+  const attempts = [];
+  const ready = () => projectionEnabled && link.token && link.tab && ['waiting', 'on'].includes(link.state);
+  let resumeProjection = null;
+  const pause = ms => new Promise(resolve => {
+    let timer;
+    const resume = () => {
+      (timers.clearTimeout ?? clearTimeout)(timer);
+      if (resumeProjection === resume) resumeProjection = null;
+      resolve();
+    };
+    resumeProjection = resume;
+    timer = (timers.setTimeout ?? setTimeout)(resume, ms);
+  });
+  // Match the target's sliding windows. Pushes leave one request for an immediate clear.
+  // This includes canceled/replaced no-tab attempts, not just retries of one cue.
+  function capacity(cue) {
+    const time = now();
+    while (attempts.length && time - attempts[0] >= 60_000) attempts.shift();
+    let delay = 0;
+    for (const [ms, limit] of [[10_000, cue ? 9 : 10], [60_000, cue ? 59 : 60]]) {
+      const recent = attempts.filter(at => time - at < ms);
+      if (recent.length >= limit) delay = Math.max(delay, recent[recent.length - limit] + ms - time);
+    }
+    return delay;
+  }
+  function project(cue) {
+    if (!projectionEnabled) return projection;
+    const text = cue?.text ?? '';
+    const changed = text !== (desired?.text ?? '');
+    if (changed) {
+      wanted++;
+      // The target preserves an open reading cue on push. Replacements must clear it first.
+      if (!cue || desired) clears++;
+    }
+    desired = cue;
+    if (changed) resumeProjection?.();
+    return flushProjection();
+  }
+  // Clear barriers survive unready/elsewhere states until the actual target acknowledges them.
+  // One drain owns delivery, so an acknowledgment cannot race a replacement or another drain.
+  function flushProjection() {
+    if (projecting || !ready() || (cleared === clears && (desired?.text ?? '') === lastCue)) return projection;
+    projecting = true;
+    const token = link.token;
+    const round = link.round;
+    const owner = ownership;
+    projection = projection.then(async () => {
+      try {
+        while (round === link.round && owner === ownership && ready()) {
+          const clear = cleared < clears;
+          const cue = clear || reclaiming ? null : desired;
+          if (!clear && (cue?.text ?? '') === lastCue) return;
+          const version = wanted;
+          const clearThrough = clears;
+          const operationConnection = connection;
+          for (let attempt = 0; attempt < 12;) {
+            if (round !== link.round || owner !== ownership || !ready()) return;
+            if (connection !== operationConnection || (cue && (reclaiming || version !== wanted))) break;
+            const delay = capacity(cue);
+            if (delay > 0) { await pause(delay); continue; }
+            const deliveryConnection = connection;
+            const owned = !reclaiming;
+            let result;
+            // The target counts arrival, which can be later than send. Completion is
+            // a conservative bound for both windows, including no-tab and failed calls.
+            try { result = await net.project(token, cue); }
+            finally { attempts.push(now()); }
+            if (round !== link.round || owner !== ownership) return;
+            if (result?.ok) {
+              // The original tab can lose and regain the relay while this request
+              // travels. An acknowledgment from that interval cannot clear its barrier.
+              if (owned && deliveryConnection === connection) {
+                lastCue = cue?.text ?? '';
+                if (clear) cleared = clearThrough;
+              }
+              onTaps(result);
+              // Recalculate the barrier after any tab change. Never retry a captured
+              // push while reclaiming, even when its old HTTP request succeeded.
+              if (deliveryConnection !== connection || (cue && reclaiming)) break;
+              // A clear can wake the original tab into "on", which only that tab reports
+              // after receiving a relay call or the relay's remembered agent. A waiting
+              // tab has no such proof: another tab may have answered this HTTP request.
+              // Keep the barrier and probe with clears only until proof arrives. Never
+              // treat that probe's acknowledgment as the original tab's fresh clear.
+              if (reclaiming) {
+                if (++attempt === 12) throw Error('unconfirmed');
+                await pause(1500);
+                continue;
+              }
+              break;
+            }
+            // Pushes retry only confirmed non-delivery. Unknown delivery still detaches.
+            if (result?.retry !== CALL_STATUS.noTab || ++attempt === 12) throw Error('unconfirmed');
+            if (connection !== operationConnection || (cue && (reclaiming || version !== wanted))) break;
+            await pause(1500);
+          }
+        }
+      } catch {
+        if (round !== link.round || owner !== ownership) return;
+        disconnect();
+        set('failed');
+      } finally {
+        projecting = false;
+        if ((round !== link.round || owner !== ownership) && ready()) flushProjection();
+      }
+    });
+    return projection;
+  }
 
   function prepare() {
     // A second click while the tab is open and linking: it already holds this token, so both stay.
@@ -61,6 +192,7 @@ export function createPrompterLink({ net, onChange, timers = globalThis }) {
   async function ask() {
     unwatch();
     const round = ++link.round;
+    wanted++; lastCue = ''; clears = 0; cleared = 0; reclaiming = false;
     link.token = null;
     link.tab = null;
     link.sent = false;
@@ -116,12 +248,27 @@ export function createPrompterLink({ net, onChange, timers = globalThis }) {
       link.sent = true;
       link.tab.postMessage({ type: PROMPTER_MESSAGES.token, token: link.token }, PROMPTER_ORIGIN);
     } else if (type === PROMPTER_MESSAGES.link && TAB_STATES.includes(e.data.state)) {
+      if (e.data.state === "elsewhere" && link.state !== "elsewhere") {
+        connection++;
+        reclaiming = true;
+        if (projectionEnabled) clears++;
+        lastCue = '';
+      }
+      if (e.data.state === "on" && reclaiming) {
+        connection++;
+        reclaiming = false;
+      }
       set(e.data.state === "off" ? "ended" : e.data.state);
+      if (ready()) { resumeProjection?.(); flushProjection(); }
+      else resumeProjection?.();
     }
   }
 
   function disconnect() {
+    desired = null;
+    wanted++; lastCue = ''; clears = 0; cleared = 0;
     link.round += 1;
+    resumeProjection?.();
     link.pending = null;
     unwatch();
     if (link.tab) {
@@ -133,5 +280,5 @@ export function createPrompterLink({ net, onChange, timers = globalThis }) {
     set("off");
   }
 
-  return { prepare, open, hold, heard, disconnect, view };
+  return { prepare, open, hold, heard, disconnect, view, project, setProjectionEnabled };
 }
