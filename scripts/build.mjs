@@ -18,14 +18,7 @@ const root = resolve(import.meta.dirname, "..");
 const read = (file) => readFileSync(join(root, file), "utf8");
 
 /** Stylesheets inlined into the page's one style block, in this order. */
-export const STYLES = ["src/suite/tokens.css", "src/theme.css", "src/app.css"];
-
-/** Vendored Techies Suite scripts, inlined in their own scopes after the page app. */
-export const SUITE_SCRIPT = "src/suite/suite-nav.js";
-export const SUITE_SCRIPTS = ["src/suite/video-folder.js", "src/suite/suite-nav.js"];
-
-/** The optional local LexTop Studio Helper address (127.0.0.1:47830), pinned in connect-src. */
-export const HELPER_ORIGIN = "http://127.0.0.1:47830";
+export const STYLES = ["src/theme.css", "src/app.css"];
 
 /**
  * Page modules inlined into the page script, in this order, without `export`; then src/app.js. A file (src/app.js
@@ -33,7 +26,7 @@ export const HELPER_ORIGIN = "http://127.0.0.1:47830";
  * page's one scope, so the build checks the name is exported there and drops the line. Any other import form, and an
  * aliased name (`a as b`), stops the build.
  */
-export const INLINED = ["src/browser.mjs", "src/listen.mjs", "src/web-speech.mjs", "src/audio-tap.mjs", "src/listening.mjs", "src/runorder.mjs", "src/protocol.mjs", "src/chat.mjs", "src/restream-link.mjs", "src/cues.mjs", "src/questions.mjs", "src/coaching.mjs", "src/find.mjs", "src/report.mjs", "src/ui/tooltip.mjs", "src/agent-ways.mjs", "src/agent-message.mjs", "src/script-reader.mjs", "src/agent-load.mjs", "src/demo.mjs", "src/showplan.mjs", "src/prompter-link.mjs", "src/agent-link.mjs", "src/showphase.mjs", "src/connect-copy.mjs", "src/folder-sync.mjs"];
+export const INLINED = ["src/browser.mjs", "src/listen.mjs", "src/web-speech.mjs", "src/audio-tap.mjs", "src/listening.mjs", "src/runorder.mjs", "src/protocol.mjs", "src/chat.mjs", "src/restream-link.mjs", "src/cues.mjs", "src/questions.mjs", "src/coaching.mjs", "src/find.mjs", "src/report.mjs", "src/ui/tooltip.mjs", "src/agent-ways.mjs", "src/agent-message.mjs", "src/script-reader.mjs", "src/agent-load.mjs", "src/demo.mjs", "src/showplan.mjs", "src/prompter-link.mjs", "src/agent-link.mjs", "src/showphase.mjs", "src/connect-copy.mjs"];
 
 /** The speech worker and the modules it imports, served as they are under /speech/. */
 export const SPEECH_WORKER = ["src/speech/worker.mjs", "src/speech/lanes.mjs", "src/speech/segmenter.mjs", "src/speech/resample.mjs", "src/speech/repeat.mjs"];
@@ -74,27 +67,6 @@ export function pageScript(files = INLINED, source = read) {
   return `\n(() => {\n${modules.join("\n")}\n${dropImports("src/app.js", source("src/app.js"), files, source)}\n})();\n`;
 }
 
-/** Inline the vendored Techies Suite scripts in their own function scopes, without ES module exports. */
-export function suiteScript(source = read) {
-  return SUITE_SCRIPTS.map((file) => {
-    const raw = source(file);
-    if (/^\s*import\s/m.test(raw)) throw new Error(`${file} must not contain import statements`);
-    const stripped = raw.replace(/^export (?=(async )?function |const |let |class )/gm, "");
-    if (/^export\b/m.test(stripped)) throw new Error(`${file} has an export form the build cannot strip`);
-    const bridge = file === "src/suite/video-folder.js"
-      ? "\nglobalThis.TechiesVideoFolder = Object.freeze({ createHelperClient, openBrowserVideoFolder, DEFAULT_HELPER_URL, LAYOUT_SIX, LAYOUT_FLAT, SIX_ROLE_PATHS, FLAT_ROLE_PATHS });"
-      : "";
-    return `(() => {\n${stripped}${bridge}\n})();`;
-  }).join("\n");
-}
-
-/** The shadow-DOM stylesheet inside suite-nav.js, pinned by hash in style-src. */
-export function suiteShadowStyle(source = read) {
-  const match = source(SUITE_SCRIPT).match(/^const SHEET_CSS = `([\s\S]*?)`;$/m);
-  if (!match) throw new Error(`${SUITE_SCRIPT} is missing const SHEET_CSS = \`...\`;`);
-  return match[1];
-}
-
 const sha256 = (text) => `'sha256-${createHash("sha256").update(text).digest("base64")}'`;
 
 /** The download size on the speech button, in whole megabytes (82 MB). */
@@ -106,8 +78,7 @@ export function build(dir = join(root, "dist"), { host = LIVE_HOST, speechDir = 
   const marks = { style: "<style>/*@CSS@*/</style>", script: "<script>/*@APP@*/</script>", size: "<!--@SPEECH_SIZE@-->" };
   for (const mark of Object.values(marks)) if (!page.includes(mark)) throw new Error(`src/page.html is missing ${mark}`);
   const style = pageStyle();
-  const shadowStyle = suiteShadowStyle();
-  const script = `${pageScript()}${suiteScript()}\n`;
+  const script = pageScript();
   if (/<\/style/i.test(style)) throw new Error("page style must not contain </style");
   if (/<\/script/i.test(script)) throw new Error("page script must not contain </script");
   const html = page.replace(marks.style, () => `<style>${style}</style>`).replace(marks.script, () => `<script>${script}</script>`).replace(marks.size, speechMegabytes());
@@ -118,12 +89,11 @@ export function build(dir = join(root, "dist"), { host = LIVE_HOST, speechDir = 
     // itself from its own pinned script; no file of this site (the speech engine's bundles included) or any other site
     // can run as a page script.
     `script-src ${sha256(script)} blob:`,
-    `style-src ${sha256(style)} ${sha256(shadowStyle)}`,
+    `style-src ${sha256(style)}`,
     "img-src data:",
-    // This site: its relay (/api/relay, a WebSocket) and its token (/api/agent-token). The Prompter's token route
-    // (TOOLS-464, src/prompter-link.mjs: "Show questions on my Prompter too"), Restream's receive-only chat socket,
-    // and the optional local LexTop Studio Helper (127.0.0.1:47830), by their exact addresses, no wildcard.
-    `connect-src 'self' https://prompter.techies.tools wss://chat.api.restream.io/ws ${HELPER_ORIGIN}`,
+    // This site: its relay (/api/relay, a WebSocket) and its token (/api/agent-token). And the Prompter's token route
+    // only (TOOLS-464, src/prompter-link.mjs: "Show questions on my Prompter too"), by its exact address, no wildcard.
+    "connect-src 'self' https://prompter.techies.tools wss://chat.api.restream.io/ws",
     // The speech worker, from this site only (/speech/worker.mjs).
     "worker-src 'self'",
     "base-uri 'none'",
