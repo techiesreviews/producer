@@ -117,6 +117,7 @@ export async function run({ browser, base, out, widths = [1366, 390] }) {
       await page.evaluate(() => {
         const socket = window.__fixture.chat();
         for (const uuid of ["old", "replacement"]) socket.emit({ action: "connection_info", payload: { connectionIdentifier: "youtube:fixture", connectionUuid: uuid, status: "connected" } });
+        socket.emit({ action: "connection_info", payload: { connectionIdentifier: "youtube:fixture", connectionUuid: "old", status: "error" } });
         socket.emit({ action: "connection_closed", payload: { connectionUuid: "old" } });
         socket.emit({ action: "connection_closed", payload: { connectionUuid: "unknown" } });
         socket.emit({ action: "connection_info", payload: { status: "error" } });
