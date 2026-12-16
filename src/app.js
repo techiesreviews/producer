@@ -55,8 +55,12 @@ function choices(group, onPick = () => {}) {
 
 const modeSeg = $("modeSeg");
 let solo = true;
+// Solo browser recovery can replace the target without changing the agent's copied connection.
+let soloPrompterChanged = false;
 choices(modeSeg, (v) => {
+  const needsGuestHandoff = solo && v === 'guest' && soloPrompterChanged;
   solo = v === "solo";
+  if (needsGuestHandoff) agent.disconnect();
   // The guest step's own answer comes back with a guest; a solo show is never listened to past the host's microphone.
   session.answerGuest(solo ? "solo" : document.querySelector('#guestSeg [aria-pressed="true"]')?.dataset.v ?? null);
   renderMode();
@@ -193,15 +197,16 @@ const PROMPTER_TIPS = {
   on: "Your agent is linked to your Prompter: your questions show there too.",
   elsewhere: "Your Prompter is linked in another of its tabs.",
   failed: "Your Prompter could not be reached. Your questions show here only.",
+  stopped: "Listening stopped. Retry to link your Prompter again.",
   blocked: "Your browser blocked the Prompter tab. Click to open it.",
   held: "Copy the message first, then click to open your Prompter.",
   ended: "Your Prompter tab disconnected. Your questions show here only.",
 };
 /** The link's turns a screen reader hears on #prompterSay; the steps on the way there stay quiet. */
-const PROMPTER_SAID = ["on", "elsewhere", "failed", "blocked", "held", "ended"];
+const PROMPTER_SAID = ["on", "elsewhere", "failed", "stopped", "blocked", "held", "ended"];
 let prompterSaid = "off";
 /** The tab waits for a click on the control (the browser blocked it, or the copy failed). */
-const prompterAsks = () => ["blocked", "held", "failed"].includes(prompter.view().state);
+const prompterAsks = () => ["blocked", "held", "failed", "stopped"].includes(prompter.view().state);
 function renderPrompterSw(agentState, on) {
   const { state } = prompter.view();
   const asks = prompterAsks();
@@ -221,7 +226,7 @@ function renderPrompterSw(agentState, on) {
   prompterSw.classList.toggle("tb", asks);
   prompterSw.classList.toggle("switch", !asks);
   prompterSw.classList.toggle("switch--wrap", !asks);
-  label(prompterSw, null, tip, ...(asks ? [] : [prompterSwTrack]), asks ? (state === "failed" ? "Retry my Prompter" : "Open my Prompter") : PROMPTER_SW, ...mark);
+  label(prompterSw, null, tip, ...(asks ? [] : [prompterSwTrack]), asks ? (["failed", "stopped"].includes(state) ? "Retry my Prompter" : "Open my Prompter") : PROMPTER_SW, ...mark);
   // The control's words change without focus, so a screen reader hears the link's turns on the hidden line, once each.
   if (state !== prompterSaid) {
     prompterSaid = state;
@@ -257,11 +262,12 @@ addEventListener("message", (e) => prompter.heard(e));
 prompterSw.addEventListener("click", async () => {
   if (prompterAsks()) {
     // Guest delivery belongs to the agent: a new target token needs the complete copied connection handoff.
-    if (!solo && prompter.view().state === 'failed') {
+    if (!solo && ['failed', 'stopped'].includes(prompter.view().state)) {
       const kind = way ?? 'paste';
       if (['on', 'elsewhere'].includes(agent.view().state)) agent.disconnect();
       await copyWay(kind); return;
     }
+    if (solo && ['failed', 'stopped'].includes(prompter.view().state)) soloPrompterChanged = true;
     await prompter.prepare(); prompter.open(); return;
   }
   if (prompterSw.getAttribute("aria-disabled") === "true") return;
@@ -275,7 +281,7 @@ const agent = createAgentLink({
     socket: (protocols) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols),
   },
   // A connection that ends (Disconnect, a failed token, another pick) ends the Prompter's half too: its tab is told.
-  onChange: (view) => { if (view.state === "off") copier.cancel(); if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); syncCoaching(); renderCard(); renderEnding(view.state); },
+  onChange: (view) => { if (view.state === "off") { copier.cancel(); soloPrompterChanged = false; } if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); syncCoaching(); renderCard(); renderEnding(view.state); },
   show: agentShow,
   load: loadFromAgent,
   report: reportFromAgent,
@@ -304,6 +310,7 @@ renderAgent(agent.view());
 // copies and opens: an older one still on its way, or one whose connection ended meanwhile (Disconnect, another pick),
 // leaves the clipboard, the message box and the tabs alone.
 async function copyWay(kind) {
+  soloPrompterChanged = false;
   way = kind;
   const key = agentKey();
   const withPrompter = prompterOn;

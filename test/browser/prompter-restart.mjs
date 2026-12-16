@@ -46,7 +46,7 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       };
     ` });
     const targets = [], rigs = [], operations = [];
-    let holdPush = false, releasePush, holdToken = false, releaseToken;
+    let holdPush = false, releasePush, heldReply, finishHeldReply, holdToken = false, releaseToken;
     await context.exposeBinding('fixtureDisconnect', ({ page }) => rigs[targets.indexOf(page)]?.target.disconnect());
     await context.route(`${TARGET}/**`, async route => {
       const path = new URL(route.request().url()).pathname;
@@ -72,8 +72,14 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       operations.push({ index, operation: body.operation });
       const r = rigs[index];
       const answer = await r.deliver(r.token, body.operation === 'push' ? { text: body.text } : null);
-      if (holdPush && body.operation === 'push') { holdPush = false; await new Promise(resolve => { releasePush = resolve; }); }
+      const held = holdPush && body.operation === 'push';
+      if (held) {
+        holdPush = false;
+        heldReply = new Promise(resolve => { finishHeldReply = resolve; });
+        await new Promise(resolve => { releasePush = resolve; });
+      }
       await route.fulfill({ contentType: 'application/json', body: JSON.stringify(answer) });
+      if (held) finishHeldReply();
     });
     const page = await context.newPage();
     page.on('request', request => { if (request.url() === `${base}/api/agent-token`) lastProducerTokenAt = Date.now(); });
@@ -133,9 +139,12 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       await page.waitForFunction(() => document.getElementById('stopBtn').textContent === 'Stop');
       assert.equal(context.pages().length, stoppedPages, 'Listen never opens a target from a checked preference');
       const stale = await answer(c, 'stale'); assert.equal(stale.result.shown, 0);
-      releasePush(); releasePush = null;
+      const holdThroughFresh = width > 390 && colorScheme === 'light';
+      if (!holdThroughFresh) { releasePush(); releasePush = null; await heldReply; }
       await page.locator('#backBtn').click();
       assert.equal(await page.locator('#prompterSw').innerText(), 'Retry my Prompter', 'Stop must expose the existing explicit recovery control');
+      assert.equal(await page.locator('#prompterSw').getAttribute('data-tip'), 'Listening stopped. Retry to link your Prompter again.');
+      assert.equal(await page.locator('#prompterSay').textContent(), 'Listening stopped. Retry to link your Prompter again.');
       assert.notEqual(await page.locator('#prompterSw').getAttribute('aria-disabled'), 'true');
       const pendingShot = join(out, `restart-reconnect-${name}.png`);
       await page.keyboard.press('Escape'); await page.screenshot({ path: pendingShot, fullPage: true }); screenshots.push(pendingShot);
@@ -146,6 +155,15 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       assert.notEqual(c.coaching.recent.at(-1).text, 'The first release failed when its restore alert disappeared.');
       assert.equal((await answer(c, 'fresh')).result.shown, 1);
       await delivered(1, 'fresh');
+      if (holdThroughFresh) {
+        releasePush(); releasePush = null;
+        let timer;
+        try { await Promise.race([heldReply, new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Retired response did not settle')), 3000); })]); }
+        finally { clearTimeout(timer); }
+      }
+      assert.equal(await page.locator('#qMain').innerText(), 'Who handles synthetic failure fresh?');
+      await delivered(1, 'fresh');
+      assert.equal(operations.filter(x => x.index === 1 && x.operation === 'push').length, 1, 'retired acknowledgment cannot duplicate the fresh cue');
       assert.equal(operations.filter(x => x.index === 0 && x.operation === 'push').length, 1);
       const shot = join(out, `restart-fresh-${name}.png`);
       await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
@@ -206,7 +224,7 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
     } finally {
       releasePush?.(); releaseToken?.();
       for (const r of rigs) r.link.disconnect();
-      for (const p of context.pages()) await p.evaluate(async () => { for (const { audio, stream } of window.fixtureAudio ?? []) { stream.getTracks().forEach(t => t.stop()); await audio.close(); } }).catch(() => {});
+      for (const p of context.pages()) await p.evaluate(async () => { for (const { audio, stream } of window.fixtureAudio ?? []) { stream.getTracks().forEach(t => t.stop()); await audio.close(); } }).catch(() => {}); // A target may have closed during Disconnect; continue closing the remaining owned fixtures.
       await context.close();
     }
   }

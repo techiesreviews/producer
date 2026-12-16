@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { standIns } from './solo.mjs';
 import { run as restart } from './prompter-restart.mjs';
+import { run as guestRecovery } from './prompter-restart-guest.mjs';
 const TARGET = 'https://prompter.techies.tools';
 const TOKEN = ['tp1', 'standin', 'A'.repeat(32)].join('-');
 export async function run({ browser, base, out, widths = [390, 1366] }) {
@@ -46,6 +47,8 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await failedRequest.fulfill({ status: 503, headers: { 'access-control-allow-origin': base }, body: 'Synthetic unavailable' });
     const retry = page.locator('#prompterSw');
     await page.waitForFunction(() => document.getElementById('prompterSw').textContent === 'Retry my Prompter');
+    assert.equal(await retry.getAttribute('data-tip'), 'Your Prompter could not be reached. Your questions show here only.');
+    assert.equal(await page.locator('#prompterSay').textContent(), 'Your Prompter could not be reached. Your questions show here only.');
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).length > 0);
     const original = await page.evaluate(() => navigator.clipboard.readText());
     assert.ok(original.length > 0 && !original.includes(TARGET));
@@ -72,5 +75,7 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
   }
   const restarted = await restart({ browser, base, out, widths, paceNextSuite: true });
   checks.push(...restarted.checks); screenshots.push(...restarted.screenshots);
+  const guest = await guestRecovery({ browser, base, paceNextSuite: true });
+  checks.push(...guest.checks);
   return { checks, screenshots, ...(restarted.skipped ? { skipped: restarted.skipped } : {}) };
 }
