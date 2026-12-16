@@ -19,6 +19,20 @@ test("consented direct viewer questions and session survive context and idle sha
   assert.deepEqual(idle.structuredContent.viewerChat, viewerChat);
   assert.match(idle.content[0].text, /Do not fetch/);
 });
+test("R1-5: copied-command quiet polling carries consented questions and drops them after opt-out", async () => {
+  const s = await setup({ hold: 1 });
+  const viewerChat = { session: "fixture-session", messages: [{ author: "Sample viewer", text: "How do we begin?" }] };
+  s.page.viewerChat = viewerChat;
+  const line = await (await plain(s, "wait_for_cue", { seq: 0 })).text();
+  assert.notEqual(line, "idle");
+  assert.match(line, /How do we begin/);
+  assert.match(line, /fixture-session/);
+  assert.match(line, /Do not fetch chat/);
+  assert.match(line, /post_chat/);
+  s.page.viewerChat = null;
+  assert.equal(await (await plain(s, "wait_for_cue", { seq: 0 })).text(), "idle");
+  assert.equal((await s.call("get_context")).structuredContent.viewerChat, undefined);
+});
 const open = { async limit() { return { success: true }; } };
 const SECRET = "a private sentence nobody may store";
 let nextId = 1;

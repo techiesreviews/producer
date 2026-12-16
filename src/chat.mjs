@@ -102,8 +102,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const failed = (reason) => { stopTimer(); Object.assign(link, { phase: "failed", reason, note: "" }); };
 
   const messageKey = (m) => `${m.author}\n${m.platform ?? ""}\n${m.time ?? ""}\n${m.text}`.toLowerCase();
-  function add(m, stamp) {
-    const key = messageKey(m);
+  function add(m, stamp, key = messageKey(m)) {
     let got = byKey.get(key);
     const question = m.question ?? (got ? got.q : chatIsQuestion(m.text));
     if (!got) {
@@ -133,7 +132,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     },
     directMessage(message, at = "") {
       if (!direct || link.phase === "off") return;
-      add(message, at);
+      add(message, at, message.key ? `direct:${message.key}` : messageKey(message));
       link.phase = "on";
     },
     setPicks(yes) {
@@ -165,13 +164,15 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       const { messages: list, waiting, problem } = read.chat;
       if (direct) {
         if (!consent || read.chat.chatSession !== consent || !["on", "waiting", "reconnecting"].includes(link.phase)) return { error: "AI picks are off, or this answer belongs to an earlier chat session." };
-        if (waiting || problem || list.some((m) => !byKey.has(messageKey(m)))) return { error: "Pick only a viewer question already supplied by Producer. Do not retrieve or add chat." };
+        const knownMessage = (m) => messages.find((known) => known.q && known.s === "open" && messageKey({ author: known.who, platform: known.where, time: known.time, text: known.text }) === messageKey(m));
+        if (waiting || problem || list.some((m) => !knownMessage(m))) return { error: "Pick only a viewer question already supplied by Producer. Do not retrieve or add chat." };
         for (const m of list) {
-          const known = byKey.get(messageKey(m));
-          if (known.q && m.pick) add({ ...m, question: true }, at);
+          const known = knownMessage(m);
+          if (known && m.pick) add({ ...m, question: true }, at, known.key);
         }
         return { result: { shown: list.length } };
       }
+      if (read.chat.chatSession !== undefined) return { error: "This direct-chat pick belongs to an earlier chat session." };
       if (problem) {
         failed(problem);
         return { result: { shown: 0 } };

@@ -576,7 +576,7 @@ const unauthorized = (short) => (short
  * to read the chat, so the loop ends and the agent can), a tool error is a 400 with its message.
  */
 function shortAnswer(result) {
-  if (result.structuredContent?.idle === true && result.structuredContent.chatOn !== true) return plainText("idle");
+  if (result.structuredContent?.idle === true && result.structuredContent.chatOn !== true && !result.structuredContent.viewerChat) return plainText("idle");
   return plainText(result.content.map((c) => c.text).join("\n"), result.isError ? 400 : 200);
 }
 
