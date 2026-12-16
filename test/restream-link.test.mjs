@@ -121,6 +121,34 @@ test("reconnect is bounded; heartbeat loss reconnects; refresh failure drops cre
 const connectionInfo = (connectionIdentifier, connectionUuid, status = "connected") => JSON.stringify({ action: "connection_info", payload: { connectionIdentifier, connectionUuid, status } });
 const connectionClosed = (connectionUuid) => JSON.stringify({ action: "connection_closed", payload: { connectionUuid } });
 
+for (const status of ["error", "connecting", "connected"]) for (const closeFirst of [false, true]) {
+  test(`SL-1: retired ${status} status cannot replace the current destination (closed first: ${closeFirst})`, async () => {
+    const f = fixture(); await f.connect();
+    const emit = (data) => f.sockets.at(-1).emit("message", { data });
+    emit(connectionInfo("youtube:fixture", "old"));
+    if (closeFirst) emit(connectionClosed("old"));
+    emit(connectionInfo("youtube:fixture", "replacement"));
+    emit(connectionInfo("youtube:fixture", "old", status));
+    emit(connectionClosed("old"));
+    assert.equal(f.link.view().reason, "", "old status and close cannot change the healthy replacement");
+    emit(connectionInfo("youtube:fixture", "replacement", "error"));
+    assert.match(f.link.view().reason, /destination/, "current errors still show");
+    emit(connectionInfo("youtube:fixture", "replacement"));
+    assert.equal(f.link.view().reason, "", "current recovery still clears its error");
+    emit(connectionClosed("replacement"));
+    assert.match(f.link.view().reason, /destination/, "the replacement remains the current destination");
+    f.sockets.at(-1).emit("close"); await f.advance(1000);
+    f.sockets.at(-1).emit("open");
+    emit(connectionInfo("youtube:fixture", "old", "error"));
+    assert.equal(f.link.view().reason, "", "socket recovery within the same sign-in retains retired identities");
+    await f.link.disconnect();
+    await f.connect();
+    emit(connectionInfo("youtube:fixture", "old", "error"));
+    assert.match(f.link.view().reason, /destination/, "a new sign-in does not inherit retired identities");
+    await f.link.disconnect();
+  });
+}
+
 test("R1-4: only the current destination UUID closes; replacement open clears its warning", async () => {
   const f = fixture(); await f.connect();
   const emit = (data) => f.sockets.at(-1).emit("message", { data });
