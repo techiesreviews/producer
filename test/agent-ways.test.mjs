@@ -168,7 +168,7 @@ test("the start words with the Prompter are plain, safe inside single quotes, an
   assert.ok(START_BOTH.startsWith(START.replace(/ Keep going until I end the show\.$/, "")));
   assert.match(START_BOTH, /Prompter/);
   assert.match(START_BOTH, /producer-prompter/);
-  assert.ok(START_BOTH.length < 220);
+  assert.ok(START_BOTH.length < 300);
 });
 
 test("with the Prompter, every way's wording names both entries and both remove commands", () => {

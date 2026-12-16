@@ -1237,10 +1237,19 @@ export async function run({ browser, playwright, base, out }) {
       const text = await copiedNow();
       assert.ok(text.includes("T='") && !text.includes(PROMPTER), `a Prompter that ${why}: the producer's message is copied, without the Prompter's line`);
       assert.equal(context.pages().length, pages, `a Prompter that ${why}: no tab opens`);
-      assert.equal(await sw.getAttribute("data-tip"), "Your Prompter could not be reached. Your questions show here only. Disconnect first to change it.", `a Prompter that ${why}: the switch says so`);
+      assert.equal(await sw.getAttribute("data-tip"), "Your Prompter could not be reached. Your questions show here only.", `a Prompter that ${why}: the control shows failure`);
       assert.equal(await page.locator("#prompterSay").textContent(), "Your Prompter could not be reached. Your questions show here only.", `a Prompter that ${why}: a screen reader hears it`);
-      await giveUp();
+      assert.deepEqual(await swNow(), { label: "Retry my Prompter", role: "button", checked: null, locked: false, tip: "Your Prompter could not be reached. Your questions show here only." }, `a Prompter that ${why}: visible, unlocked recovery control`);
+      if (why === "refuses") { const path = join(out, "page-prompter-retry.png"); await page.screenshot({ path, fullPage: true }); screenshots.push(path); }
       await page.unroute(`${PROMPTER}/api/agent-token`);
+      const retryOpened = context.waitForEvent("page");
+      if (why === "refuses") await sw.click({ timeout: 2000 });
+      else { await sw.focus(); await page.keyboard.press("Enter"); }
+      const retryTab = await retryOpened;
+      await retryTab.waitForFunction(() => __heard.some(m => m.type === "prompter:token"));
+      assert.equal(await sw.getAttribute("role"), "switch", "retry opens and confirms a fresh target link");
+      await giveUp();
+      await retryTab.close();
     }
 
     // Two quick clicks while the first Prompter token is slow to come: one token request, one tab, and the copied

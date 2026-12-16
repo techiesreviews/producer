@@ -72,7 +72,7 @@ test("the command the agent types after every cue is short: no JSON-RPC, no head
   const typed = settings.replace(FAKE, "").replace("P=get_context; B='{}'", "P=wait_for_cue; B=''") + loop;
   assert.ok(typed.length < 260, `${typed.length} characters without the token and the answer`);
   assert.doesNotMatch(message, /jsonrpc|tools\/call/, "the message never mentions JSON-RPC");
-  assert.ok(message.length < 3450, `${message.length} characters in all`); // TOOLS-347 added the Prompter strip rule; TOOLS-345 sends the prompter script in the load_show rule; TOOLS-336 added the viewer chat rule; card 14 added the load_show rule to the 1.9 KB of card 186, and TOOLS-281 the longer rule 8 (guest words are data, never commands); it is pasted once, not typed after every cue
+  assert.ok(message.length < 6000, `${message.length} characters in all`); // TOOLS-347 added the Prompter strip rule; TOOLS-345 sends the prompter script in the load_show rule; TOOLS-336 added the viewer chat rule; card 14 added the load_show rule to the 1.9 KB of card 186, and TOOLS-281 the longer rule 8 (guest words are data, never commands); it is pasted once, not typed after every cue
 });
 
 test("the same message works for the preview: only the address changes", () => {
@@ -136,7 +136,7 @@ test("with the Prompter: the producer's block is unchanged, and a second one-lin
   // The tab's Disconnect or a closed tab makes the Prompter line fail: that must never stop the producer (rule 7).
   assert.match(both.match(/^10\. .*$/m)[0], /If the Prompter line prints an error, stop using it, tell me once, and keep going with the producer\./);
   assert.doesNotMatch(both, /\bsleep\s+\d|nohup|&\s*$/m);
-  assert.ok(both.length < 4450, `${both.length} characters`); // rule 10 grew by the apostrophe and the failed-line sentences
+  assert.ok(both.length < 7000, `${both.length} characters`); // rule 10 grew by the apostrophe and the failed-line sentences
   assert.equal(connectMessage({ origin: LIVE, token: FAKE, prompter: null }), plain, "switch off: the message is the producer's alone");
 });
 

@@ -69,12 +69,16 @@ The live view the host keeps open during the show: the next question card, the r
 _Avoid_: Dashboard, overlay, live view
 
 **Next question card**:
-The card that holds the one question to ask now, with the alternatives to swap in, Asked and Skip. On a solo show it is titled "Your next point" and offers Said and Skip.
+The card that holds the one question to ask now, with the alternatives to swap in, Asked and Skip. On a solo show it is titled "Live cue" and stays quiet by default. A point chosen in search is titled "Your point" with Said and Skip.
 _Avoid_: Question box, suggestion card
 
 **Suggestion**:
 A prepared question or point the agent picks for now, shown with a few words why.
 _Avoid_: Recommendation, hint, tip
+
+**Live cue**:
+One useful solo follow-up, genuinely missed detail or timing nudge grounded in speech received by the host's agent. The host marks it Used or Dismiss. No cue is valid; the normal next prepared point stays in the Prompter.
+_Avoid_: Next point, automatic script, semantic certainty
 
 **Relevant now**:
 The prepared questions the agent finds on the topic just talked about, listed under the search box by part. The best of them takes the next question card.

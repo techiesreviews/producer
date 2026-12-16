@@ -138,10 +138,10 @@ export class Relay extends DurableObject {
     // into the note the page starts.
     if (!meta) {
       if (message.op === "agent") this.earlyAgent = { name: String(message.name ?? "").slice(0, 60), version: String(message.version ?? "").slice(0, 30) };
-      return { status: message.op === "call" ? CALL_STATUS.noTab : CALL_STATUS.ok };
+      return { status: (message.op === "call" || message.requireTab) ? CALL_STATUS.noTab : CALL_STATUS.ok };
     }
     if (!this.valid(meta)) return { status: CALL_STATUS.unauthorized };
-    if (message.op === "auth") return { status: CALL_STATUS.ok };
+    if (message.op === "auth") return { status: message.requireTab && !this.tab() ? CALL_STATUS.noTab : CALL_STATUS.ok };
     if (message.op === "agent") {
       meta.agent = { name: String(message.name ?? "").slice(0, 60), version: String(message.version ?? "").slice(0, 30) };
       await this.save(meta);

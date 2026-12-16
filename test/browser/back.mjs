@@ -108,7 +108,8 @@ export async function run({ browser, base, out }) {
     await page.clock.runFor(65_000);
     // Playwright's clock also runs on in real time, so a slow machine may add a second or two.
     assert.match(await text("#clockTime"), /^1:0[5-7]$/, `${name}: the clock runs`);
-    await press(page.locator("#skipBtn")); // the card moves on to the second point
+    await page.locator('#findIn').fill('first'); await page.locator('#findIn').press('Enter');
+    await press(page.locator("#skipBtn")); // the selected point finishes; coaching returns to silence
     const card = await text("#qMain");
     await shot("live");
     ok(`${name}: Setup in the top bar of the producer screen, with its tooltip`);

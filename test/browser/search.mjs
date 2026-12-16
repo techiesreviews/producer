@@ -350,7 +350,7 @@ export async function run({ browser, base, out }) {
         await page.touchscreen.tap(...centre);
         await page.touchscreen.tap(...centre);
       } else await button.dblclick();
-      assert.equal(await button.getAttribute("data-state"), "busy", `${name}: the ignored second press shows on ${action.button}`);
+      assert.equal(await button.getAttribute("aria-disabled"), "true", `${name}: silence switches off ${action.button}; the double gesture cannot consume a next point`);
       const path = join(out, `search-${name}-${action.button}-double-click.png`);
       await page.screenshot({ path });
       screenshots.push(path);
@@ -359,7 +359,7 @@ export async function run({ browser, base, out }) {
       const said = (await page.locator("#reportStats .stat").nth(1).innerText()).replace(/\s+/g, " ");
       const notSaid = await page.locator("#notSaidList .rows__x").allTextContents();
       gestures.push({ view: name, button: action.button, current, said, notSaid });
-      expectedGestures.push({ view: name, button: action.button, current: "The opening", said: action.said, notSaid: action.notSaid });
+      expectedGestures.push({ view: name, button: action.button, current: "No live cue", said: action.said, notSaid: action.notSaid });
       await context.close();
     }
   }
@@ -374,6 +374,7 @@ export async function run({ browser, base, out }) {
     await page.goto(`${base}/`);
     const plan = ["Show: Separate presses", "3 Intro", "1. The opening", "2. The first user", "3. The closing"].join("\n");
     await openScreen(page, (button) => button.click(), { plan, guest: false });
+    await page.locator('#findIn').fill('opening'); await page.locator('#findIn').press('Enter');
     await page.evaluate(() => {
       window.__presses = [];
       for (const type of ["pointerdown", "click"]) document.querySelector("#skipBtn").addEventListener(type, (e) => {
@@ -381,9 +382,11 @@ export async function run({ browser, base, out }) {
       }, { capture: true });
     });
     await page.locator("#skipBtn").click();
+    assert.equal(await page.locator('#qMain').textContent(), 'No live cue');
+    await page.locator('#findIn').fill('first'); await page.locator('#findIn').press('Enter');
     await page.waitForTimeout(100);
     await page.locator("#skipBtn").click();
-    assert.equal(await page.locator("#qMain").textContent(), "The closing", `${name}: two separate Skip clicks 100 ms apart skip two points`);
+    assert.equal(await page.locator("#qMain").textContent(), "No live cue", `${name}: two separate Skip clicks 100 ms apart skip two points`);
     const events = await page.evaluate(() => window.__presses);
     assert.deepEqual(events, [
       { type: "pointerdown", detail: 0, card: "The opening" }, { type: "click", detail: 1, card: "The opening" },
@@ -402,14 +405,16 @@ export async function run({ browser, base, out }) {
     await page.goto(`${base}/`);
     const plan = ["Show: Held Enter", "3 Intro", "1. The opening", "2. The first user", "3. The closing"].join("\n");
     await openScreen(page, (button) => button.click(), { plan, guest: false });
+    await page.locator('#findIn').fill('opening'); await page.locator('#findIn').press('Enter');
     await page.locator("#askedBtn").focus();
     await page.keyboard.down("Enter");
     await page.keyboard.down("Enter");
     await page.keyboard.down("Enter");
-    assert.equal(await page.locator("#qMain").textContent(), "The first user", `${name}: held Enter completes one point`);
+    assert.equal(await page.locator("#qMain").textContent(), "No live cue", `${name}: held Enter completes only the selected point`);
     await page.keyboard.up("Enter");
-    await page.keyboard.press("Enter");
-    assert.equal(await page.locator("#qMain").textContent(), "The closing", `${name}: a new Enter press completes the next point`);
+    await page.locator('#findIn').fill('first'); await page.locator('#findIn').press('Enter');
+    await page.locator('#askedBtn').focus(); await page.keyboard.press("Enter");
+    assert.equal(await page.locator("#qMain").textContent(), "No live cue", `${name}: a new Enter press completes the next point`);
     ok(`${name}: held Enter counts once; release and press counts again`);
     await context.close();
   }
