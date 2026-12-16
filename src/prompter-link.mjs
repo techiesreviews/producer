@@ -264,7 +264,9 @@ export function createPrompterLink({ net, onChange, onTaps = () => {}, timers = 
     }
   }
 
-  function disconnect() {
+  // Stop still retires the token and target immediately. Recovery is a fresh, explicit click.
+  function disconnect({ retry = false } = {}) {
+    const recover = retry && link.state !== "off";
     desired = null;
     wanted++; lastCue = ''; clears = 0; cleared = 0;
     link.round += 1;
@@ -277,7 +279,7 @@ export function createPrompterLink({ net, onChange, onTaps = () => {}, timers = 
     link.token = null;
     link.tab = null;
     link.sent = false;
-    set("off");
+    set(recover ? "failed" : "off");
   }
 
   return { prepare, open, hold, heard, disconnect, view, project, setProjectionEnabled };
