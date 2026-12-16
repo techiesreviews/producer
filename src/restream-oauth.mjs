@@ -110,7 +110,12 @@ export function createRestreamAuth({ fetch: upstream = globalThis.fetch, now = (
       if (!rsString(data.refreshToken)) return rsReply({ error: "Invalid session" }, 400);
       if (action === "refresh") return rsReply(await token(env, { grant_type: "refresh_token", refresh_token: data.refreshToken }));
       const response = await upstream("https://api.restream.io/oauth/revoke", {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(10_000), headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(10_000),
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
         body: new URLSearchParams({ token: data.refreshToken, token_type_hint: "refresh_token" }).toString(),
       });
       await response.body?.cancel();
