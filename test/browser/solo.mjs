@@ -37,7 +37,7 @@ const CHAT = [
 
 // Stand-ins: the microphone and the studio tab (quiet tones), the speech worker (ready at once) and the relay
 // (window.__relay.call(tool, args) plays one agent call; window.__relay.sockets.at(-1).close(4003) ends the token).
-function standIns() {
+export function standIns() {
   const tone = () => {
     const context = new AudioContext();
     const osc = context.createOscillator();
@@ -166,9 +166,9 @@ export async function run({ browser, base, out }) {
     ok(`${name}: With a guest brings the guest step back, Solo show takes it away`);
 
     // ---- Viewer chat: switched off with its reason until an agent is connected, and with a stream that is not Restream.
-    assert.deepEqual(await button("#chatBtn"), { text: "i Connect Restream chat", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
+    assert.deepEqual(await button("#chatAgentBtn"), { text: "i Read through my agent", state: null, off: "true", tip: "Connect your agent first (step 3)." }, `${name}: switched off until an agent is connected`);
     await press(page.locator('#streamSeg [data-v="obs"]'));
-    assert.equal((await button("#chatBtn")).tip, "Viewer chat works with Restream streams only.", `${name}: Restream only`);
+    assert.equal((await button("#chatAgentBtn")).tip, "Viewer chat works with Restream streams only.", `${name}: Restream only`);
     assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: not needed with OBS, so the step is done`);
     await press(page.locator('#streamSeg [data-v="restream"]'));
 
@@ -176,23 +176,23 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#connectBtn"));
     await page.waitForFunction(() => window.__relay.sockets.length === 1 && window.__relay.sockets[0].readyState === 1);
     await relayCall("get_context", {});
-    await page.waitForFunction(() => document.querySelector("#chatBtn").getAttribute("aria-disabled") === null);
-    const ready = await button("#chatBtn");
-    assert.deepEqual([ready.text, ready.state, ready.off], ["Connect Restream chat", null, null], `${name}: ready once the agent is connected`);
-    assert.match(ready.tip, /Claude Code reads your Restream chat with its own Restream connection/, `${name}: the tooltip says how`);
+    await page.waitForFunction(() => document.querySelector("#chatAgentBtn").getAttribute("aria-disabled") === null);
+    const ready = await button("#chatAgentBtn");
+    assert.deepEqual([ready.text, ready.state, ready.off], ["Read through my agent", null, null], `${name}: ready once the agent is connected`);
+    assert.match(ready.tip, /Your own agent reads chat through its Restream connection/, `${name}: the tooltip says how`);
     await shot("setup", "#sChat");
 
     // A press: the read_chat cue reaches the agent's wait; the button says it connects; the agent says no stream is live yet.
     await page.evaluate(() => { window.__wait = window.__relay.call("wait_for_cue", { seq: 0, holdMs: 25000 }); });
-    await press(page.locator("#chatBtn"));
+    await press(page.locator("#chatAgentBtn"));
     const cue = await page.evaluate(async () => (await window.__wait).result);
     assert.deepEqual([cue.cue, cue.transcript], ["read_chat", []], `${name}: the press sends the read_chat cue`);
-    assert.deepEqual(await button("#chatBtn"), { text: "Connecting chat…", state: "busy", off: null, tip: "Waiting for Claude Code to read your Restream chat." }, `${name}: Connecting chat… on the button`);
-    const busy = await paintedContrast(page.locator("#chatBtn"));
+    assert.deepEqual(await button("#chatAgentBtn"), { text: "Connecting chat…", state: "busy", off: null, tip: "Waiting for Claude Code to read your Restream chat." }, `${name}: Connecting chat… on the button`);
+    const busy = await paintedContrast(page.locator("#chatAgentBtn"));
     assert.ok(busy >= 4.5, `${name}: Connecting chat… reads at ${busy.toFixed(2)}:1`);
     const waited = await relayCall("post_chat", { messages: [], waiting: "no live stream yet" });
     assert.deepEqual(waited.result, { shown: 0 }, `${name}: the page takes the agent's waiting line`);
-    assert.equal(await text("#chatBtn"), "Chat · waiting for your live stream", `${name}: the button waits for the live stream`);
+    assert.equal(await text("#chatAgentBtn"), "Chat · waiting for your live stream", `${name}: the button waits for the live stream`);
     assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: the step is done while the agent watches for the stream`);
     ok(`${name}: Connect Restream chat: off with its reason, then ready, the read_chat cue, Connecting chat…, waiting for the live stream`);
 
@@ -212,14 +212,14 @@ export async function run({ browser, base, out }) {
     assert.match((await relayCall("post_chat", { messages: [] })).error, /switched it off/, `${name}: OBS ends the chat: the agent hears it is off`);
     assert.equal((await relayCall("get_context", {})).result.chatOn, undefined, `${name}: once the chat is off, get_context no longer says it is on`);
     await press(page.locator('#streamSeg [data-v="restream"]'));
-    assert.equal(await text("#chatBtn"), "Connect Restream chat", `${name}: back on Restream, ready to connect again`);
-    await press(page.locator("#chatBtn"));
-    assert.equal(await text("#chatBtn"), "Connecting chat…", `${name}: connecting again`);
+    assert.equal(await text("#chatAgentBtn"), "Read through my agent", `${name}: back on Restream, ready to connect again`);
+    await press(page.locator("#chatAgentBtn"));
+    assert.equal(await text("#chatAgentBtn"), "Connecting chat…", `${name}: connecting again`);
     const again = (await relayCall("wait_for_cue", { seq: 1, holdMs: 25000 })).result;
     assert.deepEqual([again.cue, again.seq], ["read_chat", 2], `${name}: the agent hears read_chat again`);
     // A viewer asks before the show starts: its time says so, not a show time.
     await relayCall("post_chat", { messages: [{ author: "Person 5", platform: "YouTube", text: "Is this the security stream?" }] });
-    assert.equal(await text("#chatBtn"), "Restream chat connected ✓", `${name}: connected`);
+    assert.equal(await text("#chatAgentBtn"), "Restream chat connected ✓", `${name}: connected`);
     ok(`${name}: another stream ends the chat; back on Restream it connects again`);
 
     // ---- The producer screen: the microphone, the speech model, open.
@@ -231,7 +231,10 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#goBtn"));
     assert.equal(await page.locator("#live").isVisible(), true, `${name}: the producer screen shows`);
     assert.equal(await text("#listenSrc"), "host mic", `${name}: only the host's microphone is listened to`);
-    assert.deepEqual(await card(), { title: "Your next point", q: "The late call", why: "Next in your plan.", src: "Point 1 of 3 · your plan", done: "Said", alts: [["Look first, then act", "Point 2"], ["Where your job stops", "Point 3"]] }, `${name}: Your next point with Said and Skip`);
+    assert.equal((await card()).q, "No live cue", `${name}: solo coaching is quiet before speech`);
+    await page.locator('#findIn').fill('late'); await page.locator('#findIn').press('Enter');
+    assert.deepEqual(await card(), { title: "Your point", q: "The late call", why: "Picked by you. Stays here until Said or Skip.", src: "Point 1 of 3 · your plan", done: "Said", alts: [] }, `${name}: a manual point remains available through search`);
+    await page.locator('#findX').click();
     assert.equal(await page.locator("#nextFoot").isVisible(), false, `${name}: no Suggest now on a solo show (as the prototype)`);
     assert.equal(await page.locator("#chat").isVisible(), true, `${name}: the viewer chat panel shows`);
     assert.equal(await text("#chatList .msg .msg__t"), "before", `${name}: a message from before Start says "before", never a show time`);
@@ -248,7 +251,7 @@ export async function run({ browser, base, out }) {
     const say = page.locator("#chatSay");
     assert.deepEqual([await say.getAttribute("aria-live"), await say.getAttribute("class"), await say.textContent()], ["polite", "sr", "2 new viewer questions · 3 open"], `${name}: one polite line for the new questions`);
     assert.deepEqual(posted.result, { shown: 4 }, `${name}: four messages shown`);
-    assert.equal(await text("#chatBtn"), "Restream chat connected ✓", `${name}: the setup's button reads connected`);
+    assert.equal(await text("#chatAgentBtn"), "Restream chat connected ✓", `${name}: the setup's button reads connected`);
     assert.deepEqual([await text("#chatState button"), await page.locator("#chatState button").getAttribute("data-state")], ["Restream chat connected ✓", "ok"], `${name}: the panel's own chat button shows the chat is connected (the setup is out of sight)`);
     const rows = await page.locator("#chatList .msg").evaluateAll((els) => els.map((el) => [el.querySelector(".msg__who").textContent, el.querySelector(".msg__x").textContent, el.hasAttribute("data-q"), [...el.querySelectorAll(".msg__act button:not([hidden])")].map((b) => b.textContent)]));
     assert.deepEqual(rows, [
@@ -283,7 +286,7 @@ export async function run({ browser, base, out }) {
     // An answer with suggestions never changes the host's next point on a solo show: the agent offers viewer questions instead.
     await page.evaluate((seq) => { window.__relay.call("wait_for_cue", { seq, holdMs: 1000, suggestions: [{ text: "Agent's own question?" }, { question: 3 }] }); }, said.seq);
     await page.waitForTimeout(100);
-    assert.deepEqual([(await card()).q, (await card()).why], ["The late call", "Next in your plan."], `${name}: the agent's suggestions leave the solo card alone`);
+    assert.deepEqual([(await card()).q, (await card()).why], ["The late call", "Picked by you. Stays here until Said or Skip."], `${name}: the agent's suggestions leave the solo card alone`);
     // Nor does asked (a question used on the Prompter's strip, TOOLS-347): a solo plan moves on only with Said and Skip.
     await page.evaluate((seq) => { window.__relay.call("wait_for_cue", { seq, holdMs: 1000, asked: [1] }); }, said.seq);
     await page.waitForTimeout(100);
@@ -296,7 +299,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await text('#chatList .msg[data-s="card"] [data-act="card"]'), "On card", `${name}: the chat says On card`);
     await shot("viewer-on-card", "#next");
     await press(page.locator("#alts .alt").first());
-    assert.equal((await card()).title, "Your next point", `${name}: Back to your point takes it off again`);
+    assert.equal((await card()).title, "Your point", `${name}: Back to your point takes it off again`);
     await press(page.locator('#chatList .msg:nth-child(1) [data-act="card"]'));
     assert.equal((await card()).why, "Person 5 · YouTube · asked before the show", `${name}: a question from before Start says so on the card`);
     await press(page.locator('#chatList .msg:nth-child(1) [data-act="card"]'));
@@ -317,29 +320,35 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator("#chatList .msg:not([hidden])").count(), 3, `${name}: Questions only hides the hellos`);
     await press(page.locator("#qOnlyBtn"));
     await press(page.locator("#askedBtn"));
-    assert.equal((await card()).q, "Look first, then act", `${name}: Said moves to the next point`);
+    assert.equal((await card()).q, "No live cue", `${name}: Said returns to silence, without an automatic next point`);
+    await page.locator('#findIn').fill('Look first'); await page.locator('#findIn').press('Enter'); await page.locator('#findX').click();
+    assert.equal((await card()).q, "Look first, then act", `${name}: the host chooses the next reference point`);
     await shot("live", phone ? "#chat" : null);
     ok(`${name}: Skip in the chat, Questions only, Said moves the plan on`);
 
-    // ---- The chat fails during the show (the agent loses its Restream connection): the panel offers the retry itself.
+    // ---- A failed agent alternative keeps its live retry; setup also retains independent direct sign-in.
     await relayCall("post_chat", { problem: "Restream connection lost." });
     const retry = page.locator("#chatState button");
-    assert.equal(await retry.isVisible(), true, `${name}: a failed chat offers its retry in the panel (the setup is out of sight)`);
-    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: with the reason`);
-    if (phone) await press(retry); else { await retry.focus(); await page.keyboard.press("Enter"); }
-    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-state")], ["Connecting chat…", "busy"], `${name}: the retry connects again, busy on the button itself`);
+    assert.equal(await retry.isVisible(), true, `${name}: the primary control remains in the panel`);
+    assert.deepEqual([await text("#chatState button"), await retry.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: the live control keeps the failed source and its retry`);
+    await press(page.locator("#backBtn"));
+    assert.deepEqual([await text("#chatBtn"), await page.locator("#chatBtn").getAttribute("data-tip")], ["i Restream chat · not available yet", "Restream sign-in is not configured for this address yet."], `${name}: setup keeps independent direct sign-in, honestly unavailable without configuration`);
+    const alternative = page.locator("#chatAgentBtn");
+    assert.deepEqual([await text("#chatAgentBtn"), await alternative.getAttribute("data-tip")], ["Chat not connected · try again", "Restream connection lost."], `${name}: the explicit agent alternative retains its retry and reason`);
+    if (phone) await press(alternative); else { await alternative.focus(); await page.keyboard.press("Enter"); }
+    assert.deepEqual([await text("#chatAgentBtn"), await alternative.getAttribute("data-state")], ["Connecting chat…", "busy"], `${name}: the explicit retry connects again, busy on its control`);
     const retried = (await relayCall("wait_for_cue", { seq: 3, holdMs: 25000 })).result;
     assert.equal(retried.cue, "read_chat", `${name}: the agent hears read_chat`);
-    assert.deepEqual([retried.solo, retried.position?.next], [true, "Point 2: Look first, then act"], `${name}: the chat request names the solo show and the current point, so the agent's pick fits it at once`);
+    assert.deepEqual([retried.solo, retried.position?.next], [true, "Point 2: Look first, then act"], `${name}: the request keeps the show and current point`);
     await relayCall("post_chat", { messages: [] });
-    assert.equal(await text("#chatState button"), "Restream chat connected ✓", `${name}: connected again, on the same button`);
-    if (!phone) assert.equal(await page.evaluate(() => document.activeElement === document.querySelector("#chatState button")), true, `${name}: the keyboard stays on it`);
-    // The same button disconnects the chat during the show; the agent hears it is off.
+    await press(page.locator("#goBtn"));
+    assert.equal(await text("#chatState button"), "Restream chat connected ✓", `${name}: the alternative is connected again`);
+    // Ending the alternative preserves the report ledger and restores independent direct sign-in.
     await press(retry);
-    assert.equal(await text("#chatState button"), "Connect Restream chat", `${name}: a press disconnects, without ending the show`);
+    assert.equal(await text("#chatState button"), "i Restream chat · not available yet", `${name}: ending the alternative restores direct sign-in`);
     assert.match((await relayCall("post_chat", { messages: [] })).error, /switched it off/, `${name}: the agent hears the chat is off`);
-    assert.equal(await text("#qMain"), "Look first, then act", `${name}: the plan and the card are as they were`);
-    ok(`${name}: a chat that fails during the show is retried from the panel; the show goes on as it was`);
+    assert.equal(await text("#qMain"), "Look first, then act", `${name}: the plan and card remain as they were`);
+    ok(`${name}: a failed alternative keeps live retry and setup direct sign-in; explicit agent retry preserves the show and report`);
 
     // ---- End & report: the viewer questions answered and not answered, the points not said; the agent hears the chat is off.
     await press(page.locator("#endBtn"));
@@ -380,7 +389,7 @@ export async function run({ browser, base, out }) {
     await press(page.locator("#connectBtn"));
     await page.waitForFunction(() => window.__relay.sockets[0]?.readyState === 1);
     await page.evaluate(() => window.__relay.call("get_context"));
-    await press(page.locator("#chatBtn"));
+    await press(page.locator("#chatAgentBtn"));
     await page.evaluate(() => window.__relay.call("post_chat", { messages: [{ author: "Person 1", platform: "YouTube", text: "A viewer question?", pick: "fits the opening" }] }));
     await press(page.locator("#micBtn"));
     await page.waitForFunction(() => document.querySelector("#micBtn").dataset.state === "ok");
@@ -396,10 +405,10 @@ export async function run({ browser, base, out }) {
       await page.touchscreen.tap(...centre);
       await page.touchscreen.tap(...centre);
     } else await answer.dblclick();
-    assert.equal(await answer.getAttribute("data-state"), "busy", `${name}: the ignored Answered press shows on the button`);
-    assert.ok(await paintedContrast(answer) >= 4.5, `${name}: the ignored-press state meets text contrast`);
-    assert.equal(await page.locator("#nextTitle").textContent(), "Your next point", `${name}: Answered returns to the plan`);
-    assert.equal(await page.locator("#qMain").textContent(), "The late call", `${name}: double Answered leaves Point 1 unspoken`);
+    assert.equal(await answer.getAttribute("aria-disabled"), "true", `${name}: returning to silence switches the control off`);
+    assert.match(await answer.getAttribute('data-tip'), /No point on the card/, `${name}: the disabled control explains why`);
+    assert.equal(await page.locator("#nextTitle").textContent(), "Live cue", `${name}: Answered returns to quiet coaching`);
+    assert.equal(await page.locator("#qMain").textContent(), "No live cue", `${name}: double Answered leaves Point 1 unspoken and never repeats it`);
     assert.match(await page.locator('#chatList [data-act="answered"]').innerText(), /^Answered ✓/, `${name}: only the viewer question is answered`);
     await press(page.locator("#endBtn"));
     assert.equal((await page.locator("#reportStats .stat").nth(1).innerText()).replace(/\s+/g, " "), "0 of 3 points said", `${name}: double Answered says no plan points`);
@@ -419,8 +428,8 @@ export async function run({ browser, base, out }) {
     await page.locator("#connectBtn").click();
     await page.waitForFunction(() => window.__relay.sockets.length === 1 && window.__relay.sockets[0].readyState === 1);
     await relayCall("get_context", {});
-    await page.waitForFunction(() => document.querySelector("#chatBtn").getAttribute("aria-disabled") === null);
-    await page.locator("#chatBtn").click();
+    await page.waitForFunction(() => document.querySelector("#chatAgentBtn").getAttribute("aria-disabled") === null);
+    await page.locator("#chatAgentBtn").click();
     await page.locator("#micBtn").click();
     await page.waitForFunction(() => document.querySelector("#micBtn").dataset.state === "ok");
     await page.locator("#speechBtn").click();
@@ -463,7 +472,7 @@ export async function run({ browser, base, out }) {
     await page.waitForFunction(() => document.querySelector("#speechBtn").dataset.state === "ok");
     await page.locator("#goBtn").tap();
     const button = page.locator("#chatState button");
-    assert.deepEqual([(await button.innerText()).replace(/\s+/g, " "), await button.getAttribute("aria-disabled"), await button.getAttribute("data-tip")], ["i Connect Restream chat", "true", "Your agent is not connected. The chat comes through your agent."], "no agent: the panel's button is off with its reason");
+    assert.deepEqual([(await button.innerText()).replace(/\s+/g, " "), await button.getAttribute("aria-disabled"), await button.getAttribute("data-tip")], ["i Restream chat · not available yet", "true", "Restream sign-in is not configured for this address yet."], "no agent: the panel's button is off with its reason");
     const words = await page.locator("#live").evaluate((el) => `${el.innerText} ${[...el.querySelectorAll("[data-tip]")].map((n) => n.dataset.tip).join(" ")}`);
     assert.doesNotMatch(words, /set ?up|step \d/i, "nothing on the producer screen points to the setup");
     const path = join(out, "solo-phone-no-agent.png");

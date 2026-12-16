@@ -6,6 +6,70 @@ import assert from "node:assert/strict";
 import { fakeTimers } from "./fakes.mjs";
 import { CHAT_LIMITS, CHAT_WAIT_MS, chatButton, chatStampOf, createChat, readChat } from "../src/chat.mjs";
 
+test("direct chat works without AI; consent binds picks to a session and known messages", () => {
+  const chat = createChat();
+  chat.directState("waiting");
+  chat.directMessage({ author: "Sample viewer", text: "How would you start?", platform: "YouTube", time: "2026-12-15T19:00:00Z" });
+  assert.equal(chat.view().messages.length, 1);
+  assert.equal(chat.aiContext(), null);
+  const message = { author: "Sample viewer", text: "How would you start?", platform: "YouTube", time: "2026-12-15T19:00:00Z", pick: "Fits the opening" };
+  assert.ok(chat.agentPost({ messages: [message] }).error);
+  chat.setPicks(true);
+  const first = chat.aiContext();
+  assert.equal(first.messages.length, 1);
+  assert.ok(chat.agentPost({ chatSession: "old-session", messages: [message] }).error);
+  assert.ok(chat.agentPost({ chatSession: first.session, messages: [{ ...message, text: "Invented question?" }] }).error);
+  assert.equal(chat.agentPost({ chatSession: first.session, messages: [message] }).result.shown, 1);
+  assert.equal(chat.view().pick.text, message.text);
+  chat.setPicks(false);
+  assert.equal(chat.view().pick, null);
+  assert.ok(chat.agentPost({ chatSession: first.session, messages: [message] }).error);
+  chat.setPicks(true);
+  assert.notEqual(chat.aiContext().session, first.session);
+  chat.agentLink("off");
+  assert.equal(chat.view().phase, "on", "agent disconnect cannot end direct chat");
+  assert.equal(chat.aiContext(), null);
+  chat.mark(chat.view().messages[0].id, "card");
+  assert.equal(chat.view().card.text, message.text);
+  chat.disconnect({ clear: true });
+  assert.equal(chat.view().messages.length, 0);
+});
+
+test("R1-3: delayed direct picks cannot enter the own-agent alternative", () => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const message = { author: "Sample viewer", text: "How do we begin?", key: "direct-first" };
+  chat.directMessage(message);
+  chat.setPicks(true);
+  const session = chat.aiContext().session;
+  chat.disconnect({ clear: true });
+  chat.ask("Sample agent", () => true);
+  assert.match(chat.agentPost({ chatSession: session, messages: [{ author: message.author, text: message.text, pick: "Old pick" }] }).error, /earlier|direct/);
+  assert.equal(chat.view().messages.length, 0);
+  assert.equal(chat.view().pick, null);
+  assert.equal(chat.agentPost({ messages: [{ author: "Agent viewer", text: "New question?" }] }).result.shown, 1);
+  chat.disconnect();
+});
+
+test("R1-7: direct message IDs distinguish identical messages, including reconnect replay", () => {
+  const chat = createChat();
+  const message = { author: "Sample viewer", text: "How do we begin?", time: "2026-12-15T19:00:00Z" };
+  chat.directState("waiting");
+  chat.directMessage({ ...message, key: "source-1" });
+  chat.directMessage({ ...message, key: "source-2" });
+  assert.equal(chat.view().messages.length, 2);
+  chat.mark(chat.view().messages[0].id, "answered", "0:15");
+  chat.directState("reconnecting");
+  chat.directMessage({ ...message, key: "source-1" });
+  assert.equal(chat.view().messages.length, 2);
+  assert.equal(chat.view().messages[0].s, "answered");
+  chat.setPicks(true);
+  const context = chat.aiContext();
+  assert.equal(context.messages.length, 1);
+  assert.equal(chat.agentPost({ chatSession: context.session, messages: [{ ...context.messages[0], pick: "Still open" }] }).result.shown, 1);
+  assert.equal(chat.view().pick.id, chat.view().messages[1].id);
+});
+
 const msg = (text, over = {}) => ({ author: "Person 1", platform: "YouTube", text, time: "2026-12-01T19:20:00Z", ...over });
 
 /** A chat the host connected, on fake timers. */
@@ -257,4 +321,114 @@ test("Connect Restream chat: switched off with its reason, then ready, connectin
   assert.match(waiting.tip, /no live stream yet/);
   assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "failed", reason: "No Restream connection." }), name }), { state: "error", text: "Chat not connected · try again", tip: "No Restream connection.", off: "" });
   assert.equal(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name: "Codex" }).tip, "Claude Code reads your Restream chat. Press to disconnect.", "the agent that connected is named");
+});
+
+
+for (const time of ["2026-12-15T19:00:00Z", "2026-12-15T20:00:00+01:00", "2026-12-15T14:00:00-05:00"]) {
+  test(`R3-6: equivalent timestamp ${time} cannot reopen answered or skipped direct questions`, () => {
+    const chat = createChat();
+    const message = { author: "Sample viewer", platform: "YouTube", text: "How would you test it?", time: "2026-12-15T19:00:00.000Z" };
+    chat.directState("waiting");
+    chat.directMessage({ ...message, key: "answered" }, "0:01");
+    chat.directMessage({ ...message, text: "What comes next?", key: "skipped" }, "0:02");
+    chat.mark(chat.view().messages[0].id, "answered", "1:00");
+    chat.mark(chat.view().messages[1].id, "skipped", "1:01");
+    const saved = chat.view().messages;
+    chat.disconnect(); chat.ask("Sample agent", () => true);
+    chat.agentPost({ messages: saved.map((row) => ({ author: row.who, platform: row.where, text: row.text, time, pick: "Earlier question" })) });
+    assert.deepEqual(chat.view().messages, saved);
+    assert.equal(chat.view().pick, null);
+    chat.disconnect(); chat.directState("waiting");
+    chat.directMessage({ ...message, key: "another-direct-id", time }, "2:00");
+    assert.equal(chat.view().messages.length, 3, "distinct direct IDs remain distinct at the same instant");
+    chat.directMessage({ ...message, time: "2026-12-15T19:00:01.000Z", key: "later-message" }, "2:01");
+    assert.equal(chat.view().messages.length, 4, "different instants remain distinct");
+  });
+}
+
+test("R3-7: a failed chat retries only when this agent connection can accept its request", () => {
+  const options = { stream: "restream", agent: "waiting", chat: { phase: "failed", reason: "Previous connection ended" }, name: "Sample agent" };
+  assert.ok(chatButton({ ...options, canRequest: false }).off, "a fresh waiting connection cannot accept retry");
+  assert.equal(chatButton({ ...options, canRequest: true }).off, "", "an established quiet connection can accept retry");
+});
+
+test("R2-7: cross-source replay keeps the ledger, completion order and distinct direct IDs", () => {
+  const chat = createChat();
+  const a = { author: "Sample viewer", text: "First?", platform: "YouTube", time: "2026-12-15T19:00:00Z" };
+  const b = { ...a, text: "Second?" };
+  chat.directState("waiting");
+  chat.directMessage({ ...a, key: "first" }, "0:01");
+  chat.directMessage({ ...b, key: "second" }, "0:02");
+  chat.directMessage({ ...a, key: "distinct-identical" }, "0:03");
+  const [first, second] = chat.view().messages;
+  chat.mark(first.id, "card");
+  chat.mark(first.id, "answered", "1:00");
+  chat.mark(second.id, "skipped", "1:01");
+  const saved = chat.view().messages;
+  chat.directState("failed");
+  chat.disconnect();
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ problem: "Synthetic connection failed" });
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ messages: [{ ...a, pick: "Replayed answer" }, { ...b, pick: "Replayed skip" }] }, "2:00");
+  assert.deepEqual(chat.view().messages, saved, "cross-source replay cannot duplicate or resurrect completed rows");
+  assert.equal(chat.view().pick, null);
+  chat.disconnect();
+  chat.directState("waiting");
+  for (const [message, key] of [[a, "first"], [b, "second"], [a, "distinct-identical"]]) chat.directMessage({ ...message, key }, "3:00");
+  assert.deepEqual(chat.view().messages, saved, "direct return keeps identities and completion order");
+});
+
+test("R2-7: a legacy row acquires its first direct identity without merging distinct direct IDs", () => {
+  const { chat } = connected();
+  const message = msg("Same question?");
+  chat.agentPost({ messages: [message] }, "0:01");
+  chat.mark(chat.view().messages[0].id, "answered", "0:02");
+  const saved = chat.view().messages[0];
+  chat.disconnect(); chat.directState("waiting");
+  chat.directMessage({ ...message, key: "actual-first" });
+  assert.equal(chat.view().messages.length, 1);
+  assert.equal(chat.view().messages[0].id, saved.id);
+  assert.equal(chat.view().messages[0].doneAt, saved.doneAt);
+  chat.directMessage({ ...message, key: "actual-second" });
+  assert.equal(chat.view().messages.length, 2);
+  assert.equal(chat.view().messages[1].s, "open");
+});
+
+test("R2-8: consent remains controllable during connecting without enabling delivery", () => {
+  const chat = createChat(); chat.directState("waiting");
+  chat.directMessage(msg("Current question?")); chat.setPicks(true);
+  const allowed = chat.aiContext();
+  chat.directState("connecting"); chat.agentLink("waiting");
+  assert.equal(chat.view().picksEnabled, true);
+  assert.equal(chat.aiContext(), null, "delivery waits for the replacement socket");
+  chat.setPicks(false);
+  for (const phase of ["connecting", "reconnecting", "waiting", "on"]) {
+    chat.directState(phase); chat.agentLink("on");
+    assert.equal(chat.view().picksEnabled, false);
+    assert.equal(chat.aiContext(), null);
+    assert.ok(chat.agentPost({ chatSession: allowed.session, messages: [{ ...allowed.messages[0], pick: "Late pick" }] }).error);
+    assert.equal(chat.view().pick, null);
+  }
+});
+
+test("R2-9: a failed agent chat keeps its reason and permits retry while the agent is quiet", () => {
+  const control = chatButton({ stream: "restream", agent: "waiting", canRequest: true, chat: { phase: "failed", reason: "Synthetic timeout" }, name: "Sample agent", inPanel: true });
+  assert.equal(control.text, "Chat not connected · try again");
+  assert.equal(control.state, "error");
+  assert.equal(control.tip, "Synthetic timeout");
+  assert.equal(control.off, "");
+});
+
+test("R2-10: leaving a demo discards only simulated rows and preserves genuine completion history", () => {
+  const chat = createChat(); chat.directState("waiting");
+  const message = msg("Which first step?");
+  chat.directMessage({ ...message, key: "genuine" }, "0:01");
+  chat.mark(chat.view().messages[0].id, "answered", "0:02");
+  const saved = chat.view().messages;
+  chat.disconnect(); chat.directState("on");
+  chat.directMessage(message, "before", { simulated: true });
+  assert.equal(chat.view().messages.length, 2);
+  chat.discardSimulated(); chat.disconnect();
+  assert.deepEqual(chat.view().messages, saved);
 });

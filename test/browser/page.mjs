@@ -86,7 +86,7 @@ async function checkSetup(page, name, { phone, touch, chip, tabOff, service = tr
   const words = (await page.locator("#screen").innerText()).replace(/\s+/g, " ").trim();
   const label = await page.locator("#browserChip").innerText();
   assert.match(label, chip, `${name}: the browser chip names this browser`);
-  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Connect Restream chat 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
+  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet i Read through my agent i AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
   assert.equal(await page.locator(".step").count(), 8, `${name}: eight steps, one per feature that exists (the guest step hidden on a solo show)`);
   const options = page.locator("#streamSeg button");
   assert.deepEqual(await options.allInnerTexts(), STREAM, `${name}: the four choices`);
@@ -670,10 +670,13 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   // Each chip's note, by mouse or tap: Claude Code none, Codex and T3 Code theirs.
   await press(chip("codex"));
   assert.deepEqual(await pressed(), ["Codex"], `${name}: ${touch ? "a tap" : "a click"} picks Codex`);
+  // Picking a provider can move the controls under the pointer; hover the intended chip after layout settles.
+  if (!touch) await chip("codex").hover();
   await showsTip(CODEX_TIP);
   await shoot("codex-tip");
   await press(chip("t3"));
   assert.deepEqual(await pressed(), ["T3 Code slower"], `${name}: and T3 Code`);
+  if (!touch) await chip("t3").hover();
   await showsTip(T3_TIP);
   await shoot("t3-tip");
   await press(chip("claude"));
@@ -930,7 +933,7 @@ export async function run({ browser, playwright, base, out }) {
     assert.equal(await page.title(), "Producer", `${name}: title`);
 
     // The page asks for no outside file: its own document is the only request, and the browser reports no problem.
-    assert.deepEqual(requests, [`${base}/`], `${name}: only the page itself was requested`);
+    assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: only the page itself was requested`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
     ok(`${name}: loads, one request, no console problem`);
 
@@ -1010,7 +1013,7 @@ export async function run({ browser, playwright, base, out }) {
     screenshots.push(...await checkWays(page, name, out, { base, touch: Boolean(options.hasTouch), clipboard: true }));
     // The Prompter's token was asked for (from the stand-in) only on the two connections made with its switch on.
     const own = requests.filter((u) => !u.startsWith(PROMPTER));
-    assert.deepEqual(own, [`${base}/`, ...Array(7).fill(`${base}/api/agent-token`)], `${name}: besides the page, only this site's token was asked for (once per connection)`);
+    assert.deepEqual(own, [`${base}/`, `${base}/api/restream/configuration`, ...Array(7).fill(`${base}/api/agent-token`)], `${name}: besides the page, only this site's token was asked for (once per connection)`);
     assert.deepEqual(requests.filter((u) => u.startsWith(PROMPTER)), Array(2).fill(`${PROMPTER}/api/agent-token`), `${name}: and the Prompter's token, once per connection with the switch on`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation while connecting`);
     ok(`${name}: step 2 (copy the connect message, waiting, connected, Test with its seconds, Disconnect), by ${options.hasTouch ? "tap" : "mouse"} and keyboard`);
@@ -1234,10 +1237,19 @@ export async function run({ browser, playwright, base, out }) {
       const text = await copiedNow();
       assert.ok(text.includes("T='") && !text.includes(PROMPTER), `a Prompter that ${why}: the producer's message is copied, without the Prompter's line`);
       assert.equal(context.pages().length, pages, `a Prompter that ${why}: no tab opens`);
-      assert.equal(await sw.getAttribute("data-tip"), "Your Prompter could not be reached. Your questions show here only. Disconnect first to change it.", `a Prompter that ${why}: the switch says so`);
+      assert.equal(await sw.getAttribute("data-tip"), "Your Prompter could not be reached. Your questions show here only.", `a Prompter that ${why}: the control shows failure`);
       assert.equal(await page.locator("#prompterSay").textContent(), "Your Prompter could not be reached. Your questions show here only.", `a Prompter that ${why}: a screen reader hears it`);
-      await giveUp();
+      assert.deepEqual(await swNow(), { label: "Retry my Prompter", role: "button", checked: null, locked: false, tip: "Your Prompter could not be reached. Your questions show here only." }, `a Prompter that ${why}: visible, unlocked recovery control`);
+      if (why === "refuses") { const path = join(out, "page-prompter-retry.png"); await page.screenshot({ path, fullPage: true }); screenshots.push(path); }
       await page.unroute(`${PROMPTER}/api/agent-token`);
+      const retryOpened = context.waitForEvent("page");
+      if (why === "refuses") await sw.click({ timeout: 2000 });
+      else { await sw.focus(); await page.keyboard.press("Enter"); }
+      const retryTab = await retryOpened;
+      await retryTab.waitForFunction(() => __heard.some(m => m.type === "prompter:token"));
+      assert.equal(await sw.getAttribute("role"), "switch", "retry opens and confirms a fresh target link");
+      await giveUp();
+      await retryTab.close();
     }
 
     // Two quick clicks while the first Prompter token is slow to come: one token request, one tab, and the copied
@@ -1526,7 +1538,7 @@ export async function run({ browser, playwright, base, out }) {
       page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
       await page.addInitScript(() => { document.addEventListener("securitypolicyviolation", (e) => console.error(`CSP: ${e.violatedDirective} ${e.blockedURI}`)); });
       assert.equal((await page.goto(`${base}/`)).status(), 200, `${name}: the page loads`);
-      assert.deepEqual(requests, [`${base}/`], `${name}: only the page itself was requested`);
+      assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: only the page itself was requested`);
       assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
       const bg = await paint(page, "body");
       assert.ok(colorScheme === "light" ? lightness(bg) > 0.9 : lightness(bg) < 0.1, `${name}: ${colorScheme} page (${bg})`);

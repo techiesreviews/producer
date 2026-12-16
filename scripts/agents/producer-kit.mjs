@@ -6,9 +6,10 @@ import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+import { readShotOptions, bundleShots } from "./producer-shots.mjs";
 import { gzipSync } from "node:zlib";
 
 const [command, ...args] = process.argv.slice(2);
@@ -19,6 +20,7 @@ const oneLine = (text) => String(text).replace(/\s+/g, " ").trim();
 const kitResult = (status, text) => console.log(`RESULT: ${status} ${oneLine(text)}`);
 const usage = {
   specs: `Usage: kit specs [suite] [--affected [--base REF]]\nRuns the browser suites in test/browser/ with screenshots (each file one suite; a name runs only the suites whose file name holds it: kit specs page).\n--affected (kit pr uses it) runs the suites the changes since --base (default ${landBase}, from branches.land in scripts/agents/kit.json; committed or not, new files too) can reach, as scripts/agents/specs-affected.mjs says: the page suite for anything under src/, the build, wrangler.jsonc and the suite itself; none for docs (.md) only.\nThe page suite serves the build through the real Worker (src/worker.mjs) on a local port, with the page's own headers as Cloudflare sends them.\nWhat each suite checks: the comments and assertion messages in its file. A failure names error.txt (the full error with the values) in the evidence folder.\nPlaywright: KIT_PLAYWRIGHT_MODULE (the path of its index.mjs), else the one in ~/Projects/native-site-editor-dev/node_modules.`,
+  shots: "Usage: kit shots --steps FILE --width 390,1280 --out DIR\nRuns the configured coaching or Restream browser suites and packages actual PNGs and contact sheets in index.json. No model review or automated layout audit.",
   size: "Usage: kit size\nReports raw and gzip bytes of the built page, the Worker source and the speech worker, and the speech files (count, bytes, largest part). Report only; fails only if a served file is over Cloudflare's 25 MiB per static asset.",
 };
 if (args.includes("--help") || args.includes("-h")) { console.log(usage[command] || "Unknown command"); process.exit(0); }
@@ -28,7 +30,8 @@ if (args.includes("--help") || args.includes("-h")) { console.log(usage[command]
 const playwrightModule = () => [process.env.KIT_PLAYWRIGHT_MODULE, join(homedir(), "Projects/native-site-editor-dev/node_modules/playwright/index.mjs")].find((p) => p && existsSync(p));
 
 const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-const out = join(root, ".scratch/producer", `${command}-${stamp}`);
+const capture = command === "shots" ? readShotOptions(args) : null;
+const out = capture ? resolve(root, capture.out) : join(root, ".scratch/producer", `${command}-${stamp}`);
 mkdirSync(out, { recursive: true });
 const run = (cmd, argv) => execFileSync(cmd, argv, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
@@ -42,13 +45,14 @@ async function buildInto(dir) {
 
 const cleanups = [];
 try {
-  if (command === "specs") {
+  if (command === "specs" || command === "shots") {
     // One suite per file in test/browser/; a name runs only the suites whose file name holds it.
     const at = args.indexOf("--base");
     const base = at < 0 ? landBase : args[at + 1];
     if (at >= 0 && (!base || base.startsWith("-") || !args.includes("--affected"))) throw Error(`--base needs a branch or commit after it, and --affected beside it (${usage.specs.split("\n")[0]})`);
-    const pick = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "--base");
+    let pick = args.find((a, i) => !a.startsWith("-") && args[i - 1] !== "--base");
     let names = readdirSync(join(root, "test/browser")).filter((f) => f.endsWith(".mjs")).map((f) => f.slice(0, -4)).filter((n) => !pick || n.includes(pick));
+    if (capture) names = capture.suites;
     if (args.includes("--affected")) {
       const { changedSince, suitesFor } = await import(pathToFileURL(join(root, "scripts/agents/specs-affected.mjs")));
       names = suitesFor(names, changedSince(base, root));
@@ -69,12 +73,14 @@ try {
     cleanups.push(() => browser.close());
     const report = { suites: {} };
     for (const [name, suite] of suites) {
-      report.suites[name] = await suite.run({ browser, playwright, base: server.base, dist, out });
+      report.suites[name] = await suite.run({ browser, playwright, base: server.base, dist, out, ...(capture ? { widths: capture.widths } : {}) });
       writeFileSync(join(out, "specs.json"), JSON.stringify(report, null, 2));
     }
+    if (capture && !(capture.suites.length === 1 && capture.suites[0] === "restream")) await bundleShots({ browser, out, report });
     const all = Object.values(report.suites);
     console.log(`specs (${names.join(", ")}): ${all.flatMap((r) => r.checks).length} checks passed; ${all.flatMap((r) => r.screenshots).length} screenshots`);
     for (const shot of all.flatMap((r) => r.screenshots)) console.log(`  ${shot}`);
+    if (capture?.suites.length === 1 && capture.suites[0] === "restream") await shotIndex(browser, report.suites.restream, out);
   } else if (command === "size") {
     const dist = join(out, "dist");
     await buildInto(dist);
@@ -104,6 +110,33 @@ try {
   process.exitCode = 1;
 } finally {
   for (const stop of cleanups.reverse()) { try { await stop(); } catch { /* best effort */ } }
+}
+
+/** Contact sheets contain only actual fixture captures; every original path and check remains in specs.json. */
+async function shotIndex(browser, result, dir) {
+  const files = result.screenshots.map((path) => ({ path: relative(dir, path), bytes: statSync(path).size }));
+  const sheets = await browser.newPage();
+  try {
+    for (const [i, screen] of ["unavailable", "receiving", "reconnecting"].entries()) {
+      const source = result.records.filter((r) => r.screen === screen);
+      const entries = source.map((r) => ({ data: `data:image/png;base64,${readFileSync(r.path).toString("base64")}`, label: `${r.width} ${r.theme} · ${r.screen}` }));
+      const data = await sheets.evaluate(async (images) => {
+        const canvas = document.createElement("canvas"); canvas.width = 1200; canvas.height = 1050;
+        const ctx = canvas.getContext("2d"); ctx.fillStyle = "#eee"; ctx.fillRect(0,0,1200,1050);
+        for (let n = 0; n < images.length; n++) {
+          const image = new Image(); image.src = images[n].data; await image.decode();
+          const x = n % 2 * 600, y = Math.floor(n / 2) * 525;
+          ctx.fillStyle = "#111"; ctx.font = "16px sans-serif"; ctx.fillText(images[n].label,x+8,y+20);
+          const scale = Math.min(590 / image.width,490 / image.height);
+          ctx.drawImage(image,x+5,y+30,image.width*scale,image.height*scale);
+        }
+        return canvas.toDataURL("image/webp",0.8).split(",")[1];
+      }, entries);
+      const path = `contact-${i+1}.webp`; writeFileSync(join(dir,path),Buffer.from(data,"base64"));
+      files.push({ path, bytes: statSync(join(dir,path)).size });
+    }
+  } finally { await sheets.close(); }
+  writeFileSync(join(dir,"index.json"),JSON.stringify({ files, screens: result.records.map((r) => ({ screen:r.screen,width:r.width,theme:r.theme,ok:true,failures:[],files:[files.find((f) => f.path === basename(r.path))] })), layoutFindings:result.layoutFindings ?? [], checks:result.checks },null,2));
 }
 
 // The built page behind the real Worker: src/worker.mjs answers, its ASSETS binding reads dist/ and adds the headers

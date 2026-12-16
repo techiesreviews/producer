@@ -1,0 +1,4 @@
+{
+  "suites": ["coaching", "coaching-surfaces", "prompter-retry", "guest-ownership"],
+  "note": "Run the existing synthetic browser flows in those files. Capture quiet and active coaching, clearing on both surfaces, failed Prompter recovery, explicit reconnect after Stop and Listen with a distinct automatic cue after cooldown, and the unlocked solo-to-guest choice. Each suite asserts its real actions before screenshots are indexed. No microphone or external service is used."
+}

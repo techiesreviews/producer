@@ -311,7 +311,7 @@ export async function run({ browser, base, out }) {
     // Nothing kept and nothing sent: the page is the only request, no storage, no console problem.
     const kept = await page.evaluate(async () => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie, databases: (await indexedDB.databases()).length, caches: (await caches.keys()).length }));
     assert.deepEqual(kept, { local: 0, session: 0, cookie: "", databases: 0, caches: 0 }, `${name}: nothing stored`);
-    assert.deepEqual(requests, [`${base}/`], `${name}: the plan went nowhere: the page is the only request`);
+    assert.deepEqual(requests, [`${base}/`, `${base}/api/restream/configuration`], `${name}: the plan went nowhere: the page is the only request`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation`);
     ok(`${name}: the plan stays in page memory: nothing stored, nothing sent`);
     await context.close();

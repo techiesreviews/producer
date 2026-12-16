@@ -1,10 +1,12 @@
 // Cloudflare Worker: serves the one static page from ./dist (the ASSETS binding) and answers /mcp and /api/*.
-// Only the MCP routes (/mcp and /mcp/<tool>) use the MCP_LIMITER Durable Object; only they and /api/relay reach a RELAY object. It logs nothing,
-// keeps nothing and reads no request body except the MCP routes' own capped one: the page itself accepts GET and HEAD only.
+// Only the MCP routes (/mcp and /mcp/<tool>) use the MCP_LIMITER Durable Object; they, /api/relay and /api/prompter-cue authentication reach a RELAY object. It logs nothing,
+// keeps nothing and reads only capped MCP and Prompter cue bodies: the page itself accepts GET and HEAD only.
 import { clientOf, durableLimiter, memoryLimiter } from "./limiter.mjs";
+import { handlePrompterCue } from "./prompter-api.mjs";
 import { handleMcp } from "./mcp.mjs";
 import { RELAY_CLOSE, RELAY_PROTOCOL, RELAY_TOKEN_PREFIX } from "./protocol.mjs";
 import { checkToken, newToken, relayName, TOKEN_RE } from "./token.mjs";
+import { createRestreamAuth, restreamCallback } from "./restream-oauth.mjs";
 
 export { McpLimiter } from "./limiter.mjs";
 export { Relay } from "./relay.mjs";
@@ -14,6 +16,7 @@ export { Relay } from "./relay.mjs";
 // with backoff (1, 2, 4 … 30 s), so a host never comes near these; a script that mints tokens or opens relays does.
 const tokenGuard = memoryLimiter(10);
 const relayGuard = memoryLimiter(20);
+const restreamAuth = createRestreamAuth();
 
 const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
 const reply = (body, status = 200, extra = {}) => Response.json(body, { status, headers: { ...noStore, ...extra } });
@@ -42,6 +45,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const { pathname } = url;
+    if (pathname === "/auth/restream/callback") return restreamCallback(request);
+    if (pathname.startsWith("/api/restream/")) return restreamAuth(request, env);
     // /mcp is the MCP server; /mcp/<tool> is its short route for an agent that runs curl (card 186).
     if (pathname === "/mcp" || pathname.startsWith("/mcp/")) {
       const tool = pathname === "/mcp" || pathname === "/mcp/" ? undefined : pathname.slice("/mcp/".length);
@@ -54,6 +59,7 @@ export default {
       });
       return handleMcp(request, { limiter: env.MCP_LIMITER && durableLimiter(env.MCP_LIMITER), relayFor, tool });
     }
+    if (pathname === "/api/prompter-cue") return handlePrompterCue(request, { relayFor: token => ({ op: async message => (await relayStub(env, token)).op(message) }) });
     if (pathname === "/api/agent-token") {
       // A new agent token with the Worker's own time inside (see token.mjs). It touches no relay object.
       if (request.method !== "POST") return reply({ error: "Method not allowed" }, 405, { Allow: "POST" });

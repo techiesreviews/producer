@@ -288,7 +288,7 @@ export async function run({ browser, base, out }) {
 
     // Nothing is stored, nothing but the page and its token was asked for, and the layout holds.
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0], `${name}: nothing is stored in the browser`);
-    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token"], `${name}: only the page and its token were requested`);
+    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token", "/api/restream/configuration"], `${name}: only the page and its token were requested`);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `${name}: no sideways scroll${phone ? " on the phone" : ""}`);
     assert.deepEqual(problems, [], `${name}: no console errors, no page errors, no CSP violations`);
     ok(`${name}: nothing stored, only the page and its token requested, no sideways scroll, a clean console`);

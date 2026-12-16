@@ -7,6 +7,32 @@ import { NOT_OPEN, TOKEN_MAX_AGE_MS } from "../src/protocol.mjs";
 import { bearer, newToken } from "../src/token.mjs";
 
 const URL_ = "https://producer.techies.tools/mcp";
+
+test("consented direct viewer questions and session survive context and idle shaping", async () => {
+  const s = await setup({ hold: 1 });
+  const viewerChat = { session: "fixture-session", messages: [{ author: "Sample viewer", text: "How do we begin?", platform: "YouTube" }] };
+  s.page.viewerChat = viewerChat;
+  const context = await s.call("get_context");
+  assert.deepEqual(context.structuredContent.viewerChat, viewerChat);
+  assert.match(context.content[0].text, /fixture-session/);
+  const idle = await s.call("wait_for_cue", { seq: 0 });
+  assert.deepEqual(idle.structuredContent.viewerChat, viewerChat);
+  assert.match(idle.content[0].text, /Do not fetch/);
+});
+test("R1-5: copied-command quiet polling carries consented questions and drops them after opt-out", async () => {
+  const s = await setup({ hold: 1 });
+  const viewerChat = { session: "fixture-session", messages: [{ author: "Sample viewer", text: "How do we begin?" }] };
+  s.page.viewerChat = viewerChat;
+  const line = await (await plain(s, "wait_for_cue", { seq: 0 })).text();
+  assert.notEqual(line, "idle");
+  assert.match(line, /How do we begin/);
+  assert.match(line, /fixture-session/);
+  assert.match(line, /Do not fetch chat/);
+  assert.match(line, /post_chat/);
+  s.page.viewerChat = null;
+  assert.equal(await (await plain(s, "wait_for_cue", { seq: 0 })).text(), "idle");
+  assert.equal((await s.call("get_context")).structuredContent.viewerChat, undefined);
+});
 const open = { async limit() { return { success: true }; } };
 const SECRET = "a private sentence nobody may store";
 let nextId = 1;
@@ -64,7 +90,7 @@ test("tools/list: the seven tools, each with a schema; the readers are marked re
   assert.deepEqual(result.tools, TOOLS);
   for (const t of result.tools) assert.equal(t.inputSchema.type, "object", t.name);
   for (const name of ["get_context", "get_new_transcript"]) assert.equal(result.tools.find((t) => t.name === name).annotations.readOnlyHint, true);
-  assert.deepEqual(result.tools.find((t) => t.name === "post_suggestions").inputSchema.required, ["suggestions"]);
+  assert.deepEqual(result.tools.find((t) => t.name === "post_suggestions").inputSchema.anyOf, [{ required: ["suggestions"] }, { required: ["coaching", "seq"] }]);
   assert.match(result.tools.find((t) => t.name === "wait_for_cue").description, /25 seconds/);
 });
 
@@ -738,7 +764,7 @@ test("post_chat: a bad message or an unknown field is refused with a plain reaso
 
 test("post_chat: the schema lists the message fields, a pick and the waiting and problem lines", async () => {
   const tool = TOOLS.find((t) => t.name === "post_chat");
-  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["messages", "waiting", "problem"]);
+  assert.deepEqual(Object.keys(tool.inputSchema.properties), ["chatSession", "messages", "waiting", "problem"]);
   assert.deepEqual(Object.keys(tool.inputSchema.properties.messages.items.properties), ["author", "platform", "text", "time", "question", "pick"]);
   assert.equal(tool.inputSchema.additionalProperties, false);
   assert.match(tool.description, /Restream/);
@@ -780,17 +806,17 @@ test("a solo show: get_context says so, and each cue names the host's next point
   const s = await setup();
   s.page.solo = true;
   const ctx = await s.call("get_context");
-  assert.match(ctx.content[0].text, /Solo show: no guest\. The numbered list is the host's own points/);
+  assert.match(ctx.content[0].text, /Solo show: no guest\. On a solo show the browser owns/);
   assert.equal(ctx.structuredContent.solo, true);
   s.page.next = "Point 3: Room 5, where your job stops";
   s.page.cue({ cue: "pause", transcript: [{ speaker: "host", text: "So the hosting company." }], solo: true });
   const cue = await s.call("wait_for_cue", { seq: 0 });
   assert.match(cue.content[0].text, /Next on the card: Point 3: Room 5, where your job stops/);
   assert.equal(cue.structuredContent.position.next, "Point 3: Room 5, where your job stops");
-  assert.match(ctx.content[0].text, /send no suggestions/, "a solo show takes no suggestions");
+  assert.match(ctx.content[0].text, /cue:null/, "a solo show may stay quiet");
   assert.doesNotMatch(ctx.content[0].text, /post_chat/, "with no chat connected, the agent is not sent to post_chat");
   assert.doesNotMatch(cue.content[0].text, /post_chat/, "nor by a cue");
-  assert.match(cue.content[0].text, /A solo show takes no suggestions\./);
+  assert.match(cue.content[0].text, /with seq 1 and coaching/);
 });
 
 test("a solo show with the viewer chat connected: get_context and each cue send the agent to post_chat with a pick", async () => {
@@ -802,7 +828,7 @@ test("a solo show with the viewer chat connected: get_context and each cue send 
   s.page.cue({ cue: "pause", transcript: [{ speaker: "host", text: "Next up, the rooms." }], solo: true, chatOn: true });
   const cue = await s.call("wait_for_cue", { seq: 0 });
   assert.equal(cue.structuredContent.chatOn, true);
-  assert.match(cue.content[0].text, /put the viewer question that fits what comes next in post_chat as a pick/);
+  assert.match(cue.content[0].text, /[Pp]ut the viewer question that fits what comes next in post_chat as a pick/);
 });
 
 test("with the viewer chat on, a wait with nothing new says so in words, so a curl loop ends and the agent reads the chat", async () => {

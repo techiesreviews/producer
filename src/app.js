@@ -7,6 +7,9 @@ import { createListening } from "./listening.mjs";
 import { clockText, PLAN_EXAMPLE, planButton, runPosition, showLine } from "./runorder.mjs";
 import { CUE, readReport } from "./protocol.mjs";
 import { chatButton, chatStampOf, createChat } from "./chat.mjs";
+import { createCoaching } from "./coaching.mjs";
+import { createRestreamLink, restreamButton } from "./restream-link.mjs";
+import { DEMO_CHAT } from "./demo.mjs";
 import { createCues } from "./cues.mjs";
 import { createQuestions, isThinking, suggestButton, THINK_MS, thinkLight, turnsText } from "./questions.mjs";
 import { findQuestions, markWords } from "./find.mjs";
@@ -19,6 +22,7 @@ import { createPrompterLink, PROMPTER_ORIGIN } from "./prompter-link.mjs";
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
+import { createFolderSync } from "./folder-sync.mjs";
 
 const tooltip = installTooltip();
 const $ = (id) => document.getElementById(id);
@@ -52,8 +56,13 @@ function choices(group, onPick = () => {}) {
 
 const modeSeg = $("modeSeg");
 let solo = true;
+// Solo recovery can replace the target without changing the agent's connection. Copying while Waiting reuses that
+// connection, so only its actual Disconnect clears the conservative guest-handoff requirement.
+let soloPrompterChanged = false;
 choices(modeSeg, (v) => {
+  const needsGuestHandoff = solo && v === 'guest' && soloPrompterChanged;
   solo = v === "solo";
+  if (needsGuestHandoff) agent.disconnect();
   // The guest step's own answer comes back with a guest; a solo show is never listened to past the host's microphone.
   session.answerGuest(solo ? "solo" : document.querySelector('#guestSeg [aria-pressed="true"]')?.dataset.v ?? null);
   renderMode();
@@ -190,18 +199,21 @@ const PROMPTER_TIPS = {
   on: "Your agent is linked to your Prompter: your questions show there too.",
   elsewhere: "Your Prompter is linked in another of its tabs.",
   failed: "Your Prompter could not be reached. Your questions show here only.",
+  stopped: "Your Prompter is disconnected. Retry to link it again.",
   blocked: "Your browser blocked the Prompter tab. Click to open it.",
   held: "Copy the message first, then click to open your Prompter.",
   ended: "Your Prompter tab disconnected. Your questions show here only.",
 };
 /** The link's turns a screen reader hears on #prompterSay; the steps on the way there stay quiet. */
-const PROMPTER_SAID = ["on", "elsewhere", "failed", "blocked", "held", "ended"];
+const PROMPTER_SAID = ["on", "elsewhere", "failed", "stopped", "blocked", "held", "ended"];
 let prompterSaid = "off";
 /** The tab waits for a click on the control (the browser blocked it, or the copy failed). */
-const prompterAsks = () => ["blocked", "held"].includes(prompter.view().state);
+const prompterAsks = () => ["blocked", "held", "failed", "stopped"].includes(prompter.view().state);
 function renderPrompterSw(agentState, on) {
   const { state } = prompter.view();
   const asks = prompterAsks();
+  // Recovery must remain clickable beneath the connection button whose tooltip was already open.
+  if (asks && state !== prompterSaid) tooltip.hide();
   const locked = agentState !== "off" && !asks;
   if (locked) prompterSw.setAttribute("aria-disabled", "true"); else prompterSw.removeAttribute("aria-disabled");
   // While it asks, it is a plain button that opens the tab, not a switch that is on.
@@ -216,7 +228,7 @@ function renderPrompterSw(agentState, on) {
   prompterSw.classList.toggle("tb", asks);
   prompterSw.classList.toggle("switch", !asks);
   prompterSw.classList.toggle("switch--wrap", !asks);
-  label(prompterSw, null, tip, ...(asks ? [] : [prompterSwTrack]), asks ? "Open my Prompter" : PROMPTER_SW, ...mark);
+  label(prompterSw, null, tip, ...(asks ? [] : [prompterSwTrack]), asks ? (["failed", "stopped"].includes(state) ? "Retry my Prompter" : "Open my Prompter") : PROMPTER_SW, ...mark);
   // The control's words change without focus, so a screen reader hears the link's turns on the hidden line, once each.
   if (state !== prompterSaid) {
     prompterSaid = state;
@@ -229,14 +241,37 @@ const prompter = createPrompterLink({
   net: {
     token: () => fetch(`${PROMPTER_ORIGIN}/api/agent-token`, { method: "POST", cache: "no-store" }),
     open: (url, name) => window.open(url, name),
+    project: async (token, cue) => {
+      const acknowledge = coaching.publication(cue);
+      const response = await fetch('/api/prompter-cue', { method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(15_000), headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${agent.token()}` }, body: JSON.stringify({ token, operation: cue ? 'push' : 'clear', ...(cue ? { text: cue.text } : {}) }) });
+      if (!response.ok && response.status !== 409) throw Error('unconfirmed');
+      const result = await response.json();
+      if (result.ok) acknowledge();
+      return result;
+    },
   },
   onChange: () => renderAgent(agent.view()),
+  onTaps: ({ used, skipped }) => {
+    let changed = false;
+    for (const item of used) changed = coaching.tap(item.text, 'used') || changed;
+    for (const item of skipped) changed = coaching.tap(item.text, 'dismissed') || changed;
+    if (changed) renderCard();
+  },
   timers: window,
 });
 // Only the tab it opened, at the Prompter's address, is heard (prompter.heard checks both).
 addEventListener("message", (e) => prompter.heard(e));
-prompterSw.addEventListener("click", () => {
-  if (prompterAsks()) { prompter.open(); return; }
+prompterSw.addEventListener("click", async () => {
+  if (prompterAsks()) {
+    // Guest delivery belongs to the agent: a new target token needs the complete copied connection handoff.
+    if (!solo && ['failed', 'stopped'].includes(prompter.view().state)) {
+      const kind = way ?? 'paste';
+      if (['on', 'elsewhere'].includes(agent.view().state)) agent.disconnect();
+      await copyWay(kind); return;
+    }
+    if (solo && ['failed', 'stopped'].includes(prompter.view().state)) soloPrompterChanged = true;
+    await prompter.prepare(); prompter.open(); return;
+  }
   if (prompterSw.getAttribute("aria-disabled") === "true") return;
   prompterOn = !prompterOn;
   renderAgent(agent.view());
@@ -248,12 +283,13 @@ const agent = createAgentLink({
     socket: (protocols) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols),
   },
   // A connection that ends (Disconnect, a failed token, another pick) ends the Prompter's half too: its tab is told.
-  onChange: (view) => { if (view.state === "off") copier.cancel(); if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); renderCard(); renderEnding(view.state); },
+  onChange: (view) => { if (view.state === "off") { copier.cancel(); soloPrompterChanged = false; } if (view.state === "off" && prompter.view().state !== "off") prompter.disconnect(); show.agentLink(view.state); viewers.agentLink(view.state, AGENT_WAYS[agentKey()].name); renderAgent(view); renderLoad(); renderChatBtn(); renderChat(); syncCoaching(); renderCard(); renderEnding(view.state); },
   show: agentShow,
   load: loadFromAgent,
   report: reportFromAgent,
   chat: chatFromAgent,
   chatOn: () => chatReading(),
+  chatContext: () => agent.view().state === "on" ? viewers.aiContext() : null,
   // Prepared questions the host used on the Prompter's strip (TOOLS-347): they count as Asked, as the button does. A solo
   // show follows its own plan (the agent never moves "Your next point"), so it takes none.
   asked: (numbers) => { if (!solo && numbers.map((n) => questions.markAsked(n)).some(Boolean)) renderCard(); },
@@ -307,7 +343,7 @@ for (const [button, kind] of [[connectBtn, "paste"], [mcpBtn, "mcp"]]) {
 testBtn.addEventListener("click", () => agent.test());
 // Leaving or reloading the page ends the connection: the page keeps no token, so the old one is revoked rather than
 // left working for whoever holds the message.
-addEventListener("pagehide", () => { agent.disconnect(); prompter.disconnect(); });
+addEventListener("pagehide", () => { agent.disconnect(); prompter.disconnect(); chatOff(); });
 
 // Step 5 (with a guest only): the host's own answer for the guest. Nothing else sets it. A guest who said no, or a solo show, is never
 // listened to: a tab that was already shared stops, and Listen will not ask for it again (src/listening.mjs).
@@ -342,9 +378,11 @@ function renderPlan() {
   renderManual(session.view());
   renderRun();
   questions.setPlan(show.plan?.questions ?? []);
+  coaching.plan(show.plan);
   renderCard();
 }
 planIn.addEventListener("input", () => {
+  folderSync.markUserEdited();
   show.edit(planIn.value);
   if (!show.locked) renderPlan(); // fixed once the show clock runs (lockPlan)
   renderDemo();
@@ -366,8 +404,15 @@ function renderDemo() {
 demoBtn.addEventListener("click", () => {
   if (demoBtn.getAttribute("aria-disabled") === "true") return;
   if (show.pressDemo() === "loaded") {
+    folderSync.markUserEdited();
     planIn.value = show.text;
     renderPlan();
+    if (streamName() === "restream" && viewers.view().phase === "off" && restream.view().phase === "off") {
+      chatMode = "demo";
+      viewers.directState("on");
+      for (const message of DEMO_CHAT) viewers.directMessage(message, chatStamp, { simulated: true });
+      renderChatBtn(); renderChat();
+    }
   }
   renderDemo();
   renderLoad();
@@ -384,6 +429,7 @@ function renderLoad() {
 function loadFromAgent(args) {
   const answer = show.agentLoad(args, AGENT_WAYS[agentKey()].name);
   if (answer.result) {
+    folderSync.markUserEdited();
     planIn.value = show.text;
     renderPlan();
   }
@@ -400,6 +446,69 @@ loadBtn.addEventListener("click", () => {
 renderDemo();
 renderLoad();
 
+const folderBtn = $("folderBtn");
+const folderIcon = folderBtn.querySelector("svg");
+const saveFolderBtn = $("saveFolderBtn");
+const saveFolderIcon = saveFolderBtn.querySelector("svg");
+const SAVE_FOLDER_TIP = saveFolderBtn.dataset.tip;
+const canPickFolder = () => typeof window.showDirectoryPicker === "function";
+
+const folderSync = createFolderSync({
+  pickDirectory: canPickFolder() ? () => window.showDirectoryPicker() : null,
+  canLoad: () => !show.locked && !phase.running(),
+  hasUserPlan: () => Boolean(show.text.trim()),
+  onPlanLoaded: (text) => {
+    show.edit(text);
+    planIn.value = show.text;
+    renderPlan();
+    renderDemo();
+    renderLoad();
+  },
+  onChange: () => {
+    renderFolder();
+    renderSaveFolder();
+  },
+});
+
+function renderFolder() {
+  const said = folderSync.view({ locked: show.locked || phase.running(), canPick: canPickFolder() });
+  label(
+    folderBtn,
+    said.state,
+    said.off || said.tip || null,
+    ...(said.off ? [offMark(), " "] : []),
+    ...(said.state === "busy" ? [dot("think")] : [folderIcon]),
+    said.text,
+  );
+  switchOff(folderBtn, said.off);
+}
+
+function resetSaveFolder() {
+  label(saveFolderBtn, null, SAVE_FOLDER_TIP, saveFolderIcon, "Save to folder");
+}
+
+function renderSaveFolder() {
+  saveFolderBtn.hidden = !folderSync.active;
+  if (folderSync.active && saveFolderBtn.dataset.state !== "busy" && saveFolderBtn.dataset.state !== "ok") {
+    resetSaveFolder();
+  }
+}
+
+folderBtn.addEventListener("click", () => {
+  if (folderBtn.getAttribute("aria-disabled") === "true" || folderBtn.dataset.state === "busy") return;
+  if (canPickFolder()) folderSync.pickBrowserFolder();
+  else if (folderSync.active) folderSync.reload();
+});
+
+window.addEventListener("techies:helperready", (e) => {
+  folderSync.onHelperReady(e.detail);
+});
+window.addEventListener("techies:videoselect", (e) => {
+  folderSync.onVideoSelect(e.detail);
+});
+renderFolder();
+renderSaveFolder();
+
 const chatBtn = $("chatBtn");
 const chatPanel = $("chat");
 const chatList = $("chatList");
@@ -407,6 +516,30 @@ const chatState = $("chatState");
 const openChip = $("openChip");
 const qOnlyBtn = $("qOnlyBtn");
 const viewers = createChat({ onChange: () => { renderChatBtn(); renderChat(); } });
+const chatAgentBtn = $("chatAgentBtn");
+const chatAiSw = $("chatAiSw");
+let chatMode = "direct";
+const restream = createRestreamLink({
+  origin: location.origin,
+  open: () => window.open("about:blank", "_blank", "popup,width=520,height=720"),
+  net: {
+    async request(path, body) {
+      const response = await fetch(`/api/restream/${path}`, { method: body === undefined ? "GET" : "POST", cache: "no-store", credentials: "same-origin", keepalive: path === "disconnect", signal: AbortSignal.timeout(12_000), ...(body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }) });
+      if (!response.ok) throw Error("Restream request failed");
+      return response.json();
+    },
+    socket: (url) => new WebSocket(url),
+  },
+  onChange: (view) => {
+    if (chatMode === "direct") {
+      if (view.phase !== "off") viewers.directState(view.phase, view.reason);
+      if (view.phase === "failed") viewers.setPicks(false);
+      renderChatBtn(); renderChat(); renderCard();
+    }
+  },
+  onMessage: (message) => { if (chatMode !== "direct") return; viewers.directMessage(message, chatStamp); renderChat(); renderCard(); },
+});
+addEventListener("message", (event) => { void restream.callback(event); });
 /** The panel's own chat button during the show (the setup's button is out of sight there): connect, try again or disconnect. */
 const chatRetry = Object.assign(document.createElement("button"), { type: "button", className: "tb tb--small" });
 /** What the list waits for, beside the panel's button ("No messages yet", "No questions yet"), changed in place. */
@@ -422,7 +555,7 @@ const said = { seen: 0, at: -Infinity, timer: 0 };
 let questionsOnly = false;
 
 /** The agent reads the chat now (connected, or watching for the live stream): the cues and get_context say so. */
-const chatReading = () => ["on", "waiting"].includes(viewers.view().phase);
+const chatReading = () => chatMode === "agent" && ["on", "waiting"].includes(viewers.view().phase);
 
 /** The show time now ("12:03") once the clock runs, else "before": when a message came or was answered. */
 function chatTime() {
@@ -432,31 +565,75 @@ function chatTime() {
 
 function renderChatBtn() {
   const name = AGENT_WAYS[agentKey()].name;
-  const said = chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name });
+  const said = chatControl();
   label(chatBtn, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
   switchOff(chatBtn, said.off);
   const { phase: chatPhase } = viewers.view();
   done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting");
+  const legacy = chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
+  const agentOff = legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : "");
+  label(chatAgentBtn, chatMode === "agent" ? legacy.state : null, agentOff || (chatMode === "agent" ? legacy.tip : "Your own agent reads chat through its Restream connection. This shares chat with your agent and its provider."), ...(agentOff ? [offMark(), " "] : []), chatMode === "agent" ? legacy.text : "Read through my agent");
+  switchOff(chatAgentBtn, agentOff);
+  const { picksEnabled } = viewers.view();
+  chatAiSw.setAttribute("aria-checked", String(picksEnabled));
+  chatAiSw.dataset.tip = picksEnabled ? "On: viewer questions and show context go to your connected agent. Press to stop AI picks." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
+  const aiOff = picksEnabled ? "" : chatMode === "agent" ? "Your agent already reads this chat. Disconnect it to use direct Restream chat." : agent.view().state !== "on" ? "Connect your agent first. Viewer questions work without AI." : !["on", "waiting", "reconnecting"].includes(viewers.view().phase) ? "Connect viewer chat first." : "";
+  switchOff(chatAiSw, aiOff);
+  const aiMark = chatAiSw.querySelector(".off-mark");
+  if (aiOff && !aiMark) chatAiSw.prepend(offMark());
+  else if (!aiOff) aiMark?.remove();
+  if (chatAiSw.getAttribute("aria-describedby") === "tip") tooltip.show(chatAiSw);
+}
+
+function chatControl(inPanel = false) {
+  if (chatMode === "demo") return { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. Press to clear the demo chat.", off: "" };
+  if (chatMode === "agent" && (inPanel || !["off", "failed"].includes(viewers.view().phase))) return chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
+  return restreamButton({ stream: streamName(), link: restream.view() });
 }
 
 /** Connect Restream chat (the setup's button, or the panel's own): connect, or disconnect a connected chat. */
 function pressChat(button) {
   if (button.getAttribute("aria-disabled") === "true") return;
-  const { phase: chatPhase } = viewers.view();
-  if (chatPhase === "asking") return; // the agent is on its way: the button says so
-  if (chatPhase === "on" || chatPhase === "waiting") chatOff();
-  // The request carries where the show is (the current point, a solo show), so the agent's first pick fits it at once.
-  else viewers.ask(AGENT_WAYS[agentKey()].name, () => agent.send({ cue: CUE.chat, transcript: [], ...cueContext() }));
+  if (chatMode === "agent" && (button === chatRetry || !["off", "failed"].includes(viewers.view().phase))) { pressAgentChat(); return; }
+  if (chatMode === "demo") { viewers.discardSimulated(); chatOff(true); }
+  else if (!["off", "failed"].includes(restream.view().phase)) chatOff(!restream.view().established);
+  else { viewers.disconnect(); agent.unsend(CUE.chat); chatMode = "direct"; void restream.connect(); }
   renderChatBtn();
   renderChat();
 }
 chatBtn.addEventListener("click", () => pressChat(chatBtn));
 chatRetry.addEventListener("click", () => pressChat(chatRetry));
+function pressAgentChat() {
+  if (chatAgentBtn.getAttribute("aria-disabled") === "true") return;
+  const legacy = chatMode === "agent";
+  if (legacy && ["on", "waiting", "asking"].includes(viewers.view().phase)) chatOff(true);
+  else {
+    if (!legacy) {
+      if (chatMode === "demo") viewers.discardSimulated();
+      chatOff(true);
+    }
+    chatMode = "agent";
+    viewers.ask(AGENT_WAYS[agentKey()].name, () => {
+      agent.unsend(CUE.chat);
+      return agent.send({ cue: CUE.chat, transcript: [], ...cueContext() });
+    });
+  }
+  renderChatBtn(); renderChat();
+}
+chatAgentBtn.addEventListener("click", pressAgentChat);
+chatAiSw.addEventListener("click", () => {
+  if (chatAiSw.getAttribute("aria-disabled") === "true") return;
+  viewers.setPicks(!viewers.view().picksEnabled);
+  renderChatBtn(); renderChat(); renderCard();
+});
 
 /** The chat goes off: a request the agent has not picked up yet is taken back, so it never hears one the page then refuses. */
-function chatOff() {
-  viewers.disconnect();
+function chatOff(keep = false) {
+  void restream.disconnect();
+  viewers.disconnect({ clear: !keep });
+  chatMode = "direct";
   agent.unsend(CUE.chat);
+  renderCard();
 }
 
 function chatStamp(m) {
@@ -475,7 +652,9 @@ function chatFromAgent(args) {
 
 /** A question's buttons (and the card's): Use, Answered or Skip, each again to undo. */
 function markViewer(id, what) {
+  const previous = viewers.view().card;
   if (!viewers.mark(id, what, chatTime())) return;
+  if (solo && (what === 'card' || previous?.id === id)) coaching.clear();
   renderChat();
   renderCard();
 }
@@ -564,7 +743,7 @@ function renderChat() {
   let key = "";
   if (!restream) [state, key] = [[offMark(), "Restream streams only"], "obs"];
   else {
-    const said = chatButton({ stream: streamName(), agent: link, chat: v, name: AGENT_WAYS[agentKey()].name, inPanel: true });
+    const said = chatControl(true);
     label(chatRetry, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
     switchOff(chatRetry, said.off);
     chatNote.textContent = v.phase === "on" && !v.messages.length ? "No messages yet" : questionsOnly && v.messages.length && !v.messages.some((m) => m.q) ? "No questions yet" : "";
@@ -595,6 +774,7 @@ qOnlyBtn.addEventListener("click", () => {
   chatList.scrollTop = chatList.scrollHeight;
 });
 renderChatBtn();
+queueMicrotask(() => { void restream.configuration(); });
 
 const runs = $("runs");
 const runList = $("runList");
@@ -665,6 +845,7 @@ function renderRun() {
     tip = `Show time, ${words}.`;
   }
   if (clock.dataset.tip !== tip) clock.dataset.tip = tip;
+  syncCoaching();
   renderFind(); // the search's "on now" follows the part on now
 }
 
@@ -701,6 +882,7 @@ function lockPlan(now) {
   label(planBtn, planBtn.dataset.state || null, "The show has started, so the plan stays as it is.", planBtn.textContent);
   renderLoad();
   renderDemo();
+  renderFolder();
   lockMode();
 }
 
@@ -711,6 +893,8 @@ function lockMode() {
     b.prepend(offMark(), " ");
     switchOff(b, "The show has started, so the show type stays as it is.");
   }
+  // A sent clear cannot be recalled. Grant browser delivery only after the guest choice is locked out.
+  prompter.setProjectionEnabled(solo);
 }
 
 /** What the show type changes: the guest step and the guest tab, the words for the list, the steps' numbers, the card,
@@ -729,6 +913,7 @@ function renderMode() {
   renderChat();
 }
 
+const coaching = createCoaching();
 const cues = createCues({ send: (item) => agent.send(item), context: cueContext });
 
 /** Where the show is when a cue goes: the current part of the run order, what is next on the card (so the agent can
@@ -743,8 +928,20 @@ function cueContext() {
   const marks = questions.marked();
   const done = solo ? [] : [...marks.asked, ...marks.skipped].sort((a, b) => a - b);
   if (position || next || done.length) context.position = { ...position, ...(next ? { next } : {}), ...(done.length ? { done } : {}) };
-  if (solo) context.solo = true;
+  if (solo) { syncCoaching(); context.solo = true; context.coaching = coaching.context(); }
   return context;
+}
+
+function syncCoaching(sound = session.view()) {
+  const run = show.run?.view(Date.now());
+  const part = run?.rows.findIndex(r => r.state === 'now') ?? -1;
+  const before = coaching.context().listening;
+  const changed = coaching.state({ listening: sound.listening && !ending.at, connected: agent.view().state === 'on', manual: questions.view().main?.from === 'picked', part: part < 0 ? null : part + 1, secondsLeft: part < 0 ? 0 : run.rows[part].left });
+  // Stop revokes delivery; the existing Retry control offers a fresh link without opening a tab on Listen.
+  if (solo && before && !sound.listening) prompter.disconnect({ retry: prompterOn && !ending.at });
+  // Every state check owns its redraw, including checks made while preparing agent/chat context.
+  if (changed && solo) renderCard();
+  return changed;
 }
 
 /** What get_context gives the agent: the plan the host pasted or the agent loaded (with its notes), with the part that is on now. */
@@ -753,8 +950,9 @@ function agentShow() {
   const rows = show.run?.view(Date.now()).rows ?? [];
   return {
     showTitle: show.plan.show,
-    ...(solo ? { solo: true } : { guestName: show.plan.guest }),
+    ...(solo ? { solo: true, coaching: coaching.context() } : { guestName: show.plan.guest }),
     ...(chatReading() ? { chatOn: true } : {}),
+    ...(viewers.aiContext() && agent.view().state === "on" ? { viewerChat: viewers.aiContext() } : {}),
     questions: show.plan.questions.map((text, i) => ({ n: i + 1, text })),
     segments: show.plan.parts.map((part, i) => ({ title: part.name, plannedMinutes: part.minutes, ...(rows[i]?.state === "now" ? { live: true } : {}) })),
     ...(show.notes ? { notes: show.notes } : {}),
@@ -787,18 +985,21 @@ function renderCard() {
   // Thinking while the newest cue waits for the agent's turn (an answer to an older cue does not end it), at most a minute.
   const busy = link === "on" && agent.asking() && isThinking(asking.since, now);
   if (!busy) asking.since = 0;
-  const { main, alts, first, counts } = questions.view();
+  const reference = questions.view();
+  const { alts, first, counts } = reference;
+  const picked = reference.main?.from === 'picked';
+  const main = solo ? (picked ? reference.main : coaching.view()) : reference.main;
   // A viewer question the host put on the card (Use) takes it until it is answered, skipped or taken off; else the
   // agent's pick waits above the two to swap in (TOOLS-336).
   const { card: viewer, pick } = viewers.view();
   const total = show.plan?.questions.length ?? 0;
   const listChip = (q) => (q.n ? (solo ? `Point ${q.n}` : `Q${q.n} · your list`) : "New");
-  const title = viewer ? "Viewer question" : solo ? "Your next point" : "Next question";
+  const title = viewer ? "Viewer question" : solo ? (picked ? "Your point" : "Live cue") : "Next question";
   if ($("nextTitle").textContent !== title) $("nextTitle").textContent = title;
 
   // The question, a few words why and where it came from; text is replaced only when it changes (a screen reader
   // hears each new question once).
-  const empty = counts.asked + counts.skipped > 0 && !counts.left ? (solo ? "No points left" : "No questions left") : solo ? "No point yet" : "No question yet";
+  const empty = solo ? "No live cue" : counts.asked + counts.skipped > 0 && !counts.left ? "No questions left" : "No question yet";
   const said = viewer ? viewer.text : main ? main.text : empty;
   if (qMain.textContent !== said) qMain.textContent = said;
   qMain.toggleAttribute("data-empty", !viewer && !main);
@@ -813,12 +1014,12 @@ function renderCard() {
     qSrc.textContent = "From the chat";
     qSrc.className = "chip chip--accent";
   } else if (main) {
-    qSrc.textContent = main.n && solo ? `Point ${main.n} of ${total} · your plan` : listChip(main);
+    qSrc.textContent = solo && !main.n ? ({ followup: "Follow-up", missed: "Missed detail", timing: "Timing" }[main.kind] ?? "Live cue") : main.n && solo ? `Point ${main.n} of ${total} · your plan` : listChip(main);
     qSrc.className = main.n ? "chip chip--accent" : "chip";
   }
   const none = viewer || main ? "" : solo ? "No point on the card." : "No question on the card.";
-  offable(askedBtn, none, viewer ? "Answered" : solo ? "Said" : "Asked");
-  offable(skipBtn, none, "Skip");
+  offable(askedBtn, none, viewer ? "Answered" : solo ? (picked ? "Said" : "Used") : "Asked");
+  offable(skipBtn, none, solo && !viewer && !picked ? "Dismiss" : "Skip");
 
   // The rows under the card, rebuilt only when they change, so a focused one keeps the keyboard: with a viewer question
   // on the card, the way back to the plan; else the agent's pick (Use) and the two to swap in.
@@ -826,7 +1027,7 @@ function renderCard() {
     ? (main ? [{ act: "back", text: main.text, why: solo ? "Back to your point" : "Back to your question", chip: listChip(main) }] : [])
     : [
       ...(pick ? [{ act: "pick", text: pick.text, why: `AI pick: ${pick.pick} · ${[pick.who, pick.where].filter(Boolean).join(" · ")}` }] : []),
-      ...alts.map((q, i) => ({ act: "swap", i, text: q.text, why: q.why ?? "", chip: listChip(q), list: Boolean(q.n) })),
+      ...(solo ? [] : alts).map((q, i) => ({ act: "swap", i, text: q.text, why: q.why ?? "", chip: listChip(q), list: Boolean(q.n) })),
     ];
   const altsKey = JSON.stringify(rows);
   if (altsKey !== asking.alts) {
@@ -845,6 +1046,8 @@ function renderCard() {
     }));
     if (focused >= 0) (altsBox.children[focused] ?? altsBox.lastElementChild ?? askedBtn).focus();
   }
+
+  if (solo) void prompter.project(!viewer && !picked ? coaching.view() : null);
 
   // Suggest now and the light: no agent, thinking, the seconds until the next press counts, or ready.
   const { slow, cues: turns, suggestInMs } = cues.view();
@@ -900,7 +1103,7 @@ function renderFind() {
   altsBox.hidden = searching;
   // The question on the card (none while a viewer question holds it), and what the host already asked or skipped.
   const { main } = questions.view();
-  found.card = viewers.view().card ? null : main?.n ?? null;
+  found.card = viewers.view().card || (solo && main?.from !== "picked") ? null : main?.n ?? null;
   // The card's own question is a match like any other until it is the host's pick (then it is locked there already).
   found.locked = found.card !== null && main.from === "picked";
   found.first = result.groups.flatMap((g) => g.items).find((n) => !(found.locked && n === found.card)) ?? null;
@@ -1022,7 +1225,7 @@ function renderRelevant(matches) {
 function pickFound(n) {
   const viewer = viewers.view().card;
   if (viewer) markViewer(viewer.id, "card");
-  if (questions.pick(n) || viewer) renderCard();
+  if (questions.pick(n) || viewer) { if (solo) coaching.clear(); renderCard(); }
 }
 
 function clearFind() {
@@ -1080,12 +1283,15 @@ function cueWent() {
   renderCard();
 }
 
-// On a solo show the host follows the plan: the agent's suggestions never change "Your next point" (it helps with the
-// viewer chat's pick instead, which the host takes with Use).
+// Solo answers pass the speech-grounded coaching checks; guest suggestions keep their prepared-question behavior.
 agent.onSuggestions((answer) => {
-  if (solo) return;
-  questions.suggest(answer);
+  let accepted = false;
+  if (solo) {
+    syncCoaching();
+    accepted = coaching.accept(answer.coaching, { requested: answer.requested, coverageOnly: answer.coverageOnly });
+  } else questions.suggest(answer);
   renderCard();
+  return accepted;
 });
 agent.onSettled(renderCard);
 
@@ -1095,6 +1301,7 @@ function cardPress(kind) {
   clearFind(); // the pick is done: the search clears
   const viewer = viewers.view().card;
   if (viewer) markViewer(viewer.id, kind === "asked" ? "answered" : "skipped");
+  else if (solo && questions.view().main?.from !== 'picked') coaching.dismiss(kind === 'asked' ? 'used' : 'dismissed');
   else if (kind === "asked") questions.asked();
   else questions.skip();
   renderCard();
@@ -1102,7 +1309,8 @@ function cardPress(kind) {
 function cardKey() {
   const viewer = viewers.view().card;
   if (viewer) return `viewer:${viewer.id}`;
-  const main = questions.view().main;
+  const reference = questions.view().main;
+  const main = solo && reference?.from !== 'picked' ? coaching.view() : reference;
   return main ? `question:${main.n ?? ""}:${main.text}` : null;
 }
 function bindCardPress(button, kind) {
@@ -1202,7 +1410,10 @@ function hear(data) {
     const view = ending.at ? ending.run : show.run?.view(Date.now());
     const at = view?.started ? clockText(view.clock) : "";
     heard.lines.push({ source: data.source, text: data.text, start: data.start, end: data.end, at });
-    cues.heard({ source: data.source, text: data.text, start: data.start, end: data.end, at });
+    if (!ending.at && session.view().listening) {
+      if (solo) { syncCoaching(); coaching.hear({ speaker: data.source === 'guest' ? 'guest' : 'host', text: data.text }); renderCard(); }
+      cues.heard({ source: data.source, text: data.text, start: data.start, end: data.end, at });
+    }
     if (ending.at) renderReport();
     if (heard.drafts[data.source]?.piece === data.piece) delete heard.drafts[data.source];
   } else {
@@ -1213,6 +1424,7 @@ function hear(data) {
 
 /** A pause of one source (from the model's worker or the browser's service): the agent's cue may go, and the light shows it. */
 function paused(source, at) {
+  if (ending.at || !session.view().listening) return;
   heard.pauses[source] = at;
   if (cues.pause(source)) cueWent();
 }
@@ -1268,6 +1480,7 @@ const SOUND_LOCK = "The show is running: use Stop or Listen in the top bar.";
 
 /** Everything the session decides, drawn: the Sound step, the speech step, the Open button and the listening sign. */
 function renderListening(v) {
+  syncCoaching(v);
   const lock = phase.running();
   if (!lock && micBtn.dataset.runLock !== undefined) {
     // The show stopped running (an engine failed): the microphone button is the host's again.
@@ -1292,6 +1505,7 @@ function renderListening(v) {
   showSign(v);
   switchOff(stopBtn, v.listening ? "" : !browser.features.microphone.on ? browser.features.microphone.reason : openBlocked({ ...v, mic: true, tabReady: true }));
   renderManual(v);
+  renderCard();
   // Back to producer screen (the show runs while the setup shows) needs no microphone, tab or model: the top bar's Listen
   // starts listening again.
   // Only the guest's answer still counts then (the show type may change before Start).
@@ -1450,6 +1664,7 @@ function renderPhase(now) {
   goBtn.textContent = phase.visiting() ? "Back to producer screen" : "Open producer screen";
   renderListening(session.view());
   $("report").hidden = now !== "ended";
+  renderFolder();
   if (now === "live") {
     renderRun();
     renderCard();
@@ -1510,8 +1725,10 @@ endBtn.addEventListener("click", () => {
   ending.at = new Date(now);
   ending.run = show.run ? show.run.view(now) : null;
   session.end();
+  coaching.clear();
+  if (solo) prompter.disconnect();
   // The chat stops with the show: what came is kept for the report, and the agent hears the chat is off.
-  chatOff();
+  chatOff(true);
   renderChatBtn();
   const name = AGENT_WAYS[agentKey()].name;
   // A connected agent whose loop went quiet takes the end cue too, and is waited for the same time.
@@ -1569,7 +1786,11 @@ function renderReport() {
   const md = reportMarkdown(model);
   if (md === ending.md) return;
   // A saved or copied file no longer holds what the screen shows: the buttons go back to offering it again.
-  if (ending.md) { if (saveBtn.dataset.state !== "busy") resetSave(); resetCopy(); }
+  if (ending.md) {
+    if (saveBtn.dataset.state !== "busy") resetSave();
+    if (saveFolderBtn.dataset.state !== "busy") resetSaveFolder();
+    resetCopy();
+  }
   ending.md = md;
 
   // Each part in its own direction, so a name in a right-to-left script never moves the date around it.
@@ -1652,6 +1873,19 @@ function download(file, text) {
   Object.assign(document.createElement("a"), { href: url, download: file }).click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+saveFolderBtn.addEventListener("click", async () => {
+  if (!folderSync.active || saveFolderBtn.dataset.state === "busy") return;
+  const text = ending.md;
+  label(saveFolderBtn, "busy", null, dot("think"), "Saving…");
+  const res = await folderSync.saveReport(text);
+  if (text !== ending.md) { resetSaveFolder(); return; }
+  if (res.ok) {
+    label(saveFolderBtn, "ok", `Saved to ${res.path}.`, saveFolderIcon, "Saved ✓ · producer-report.md");
+  } else {
+    label(saveFolderBtn, "error", res.reason || "The file could not be written.", saveFolderIcon, "Not saved · try again");
+  }
+});
+
 // Save report: where the browser lets the host pick the place and name (Chrome, Edge), it asks; elsewhere the file is
 // a download. Either way it holds exactly what the screen shows at the press.
 saveBtn.addEventListener("click", async () => {

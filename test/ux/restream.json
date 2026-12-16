@@ -1,0 +1,4 @@
+{
+  "suite": "restream",
+  "description": "Try missing configuration and a failed availability probe, synthetic sign-in, distinct message IDs and replay, destination replacement, exhausted retries with cancelled sign-in and preserved report, AI opt-out while quiet, source changes and stale picks, ending and failing the agent alternative, pending exchange cancellation with late success and a new grant, initial socket cancellation, cross-source answered/skipped replay, refresh opt-out while quiet with a held replacement socket, live agent failure and retry, demo exit into each real source, disconnect and Wave.video in the actual page."
+}

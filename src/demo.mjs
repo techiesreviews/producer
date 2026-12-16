@@ -27,8 +27,14 @@ export const DEMO_SHOW = {
     { part: 1, title: "Sample creator · First steps", url: "https://example.com/first-steps", summary: "A made-up walkthrough of a first release.", why: "An example source for the opening discussion." },
     { part: 2, title: "Sample creator · One year later", url: "https://example.com/one-year", summary: "A made-up review of the first year.", why: "An example source for what changed." },
   ],
-  notes: "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong.",
+  notes: "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong. Solo rehearsal: speak about a daily reminder failing unexpectedly. Press Stop to clear both screens. Listen restarts sound only. In Setup, press Retry my Prompter, then Back to producer screen. Speak about a different failure and pause after a minute from the last request. Only the new cue should appear. Coaching stays quiet without actual speech; never treat these invented notes as speech or facts.",
 };
+
+/** Made-up viewer messages, loaded only when the host explicitly loads the demo show. */
+export const DEMO_CHAT = [
+  { author: "Sample viewer 1", platform: "YouTube", text: "How did you choose what to build first?", time: "2026-01-01T19:00:00Z" },
+  { author: "Sample viewer 2", platform: "Twitch", text: "Hello from the demo chat", time: "2026-01-01T19:00:10Z" },
+];
 
 /**
  * The plan step's "Load demo show" for the state it is in. loaded: the demo is in the plan box and has not been edited;

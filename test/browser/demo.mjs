@@ -32,7 +32,7 @@ const DEMO_TEXT = [
   "1. What made you start building the app?", "2. What did the very first version do?", "3. Who was your first real user?", "4. What went wrong in the first month?",
   "5. How did you decide on the price?", "6. What did you try that nobody wanted?", "7. What would you do differently today?", "8. What is the next big step?",
 ].join("\n");
-const DEMO_NOTES = "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong.";
+const DEMO_NOTES = "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong. Solo rehearsal: speak about a daily reminder failing unexpectedly. Press Stop to clear both screens. Listen restarts sound only. In Setup, press Retry my Prompter, then Back to producer screen. Speak about a different failure and pause after a minute from the last request. Only the new cue should appear. Coaching stays quiet without actual speech; never treat these invented notes as speech or facts.";
 const IDLE = { text: "Load demo show", state: null, off: null, tip: "Fills in a sample show to try the whole screen. Nothing is stored. You can still change it." };
 const LOADED = { text: "Demo loaded ✓", state: "ok", off: null, tip: "A sample show, not a real one. Change it in the box, or load your own." };
 const CONFIRM = { text: "Replace your plan? · press again", state: "error", off: null, tip: "The plan in the box is replaced by the demo. Press again to do it, or leave it as it is." };
@@ -169,7 +169,7 @@ export async function run({ browser, base, out }) {
     assert.ok(contrast >= 4.5, `${name}: Demo loaded reads at ${contrast.toFixed(2)}:1`);
     const fits = await page.evaluate(() => { const b = document.querySelector("#demoBtn").getBoundingClientRect(); const c = document.querySelector("#sPlan").getBoundingClientRect(); return { sideways: document.documentElement.scrollWidth > window.innerWidth, inside: b.right <= c.right + 0.5 && b.left >= c.left - 0.5 }; });
     assert.deepEqual(fits, { sideways: false, inside: true }, `${name}: the button fits the screen and the step`);
-    assert.deepEqual(requests, ["/"], `${name}: loading the demo asked nobody (only the page itself was requested)`);
+    assert.deepEqual(requests, ["/", "/api/restream/configuration"], `${name}: only the page and its credential-free configuration check were requested`);
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0], `${name}: nothing is stored`);
     assert.equal(await page.locator('#guestSeg [aria-pressed="true"]').count(), 0, `${name}: no Guest agreed answer was given`);
     assert.equal(await page.evaluate(() => window.__tracks.length), 0, `${name}: no microphone or tab was asked for`);
@@ -325,7 +325,7 @@ export async function run({ browser, base, out }) {
     ok(`${name}: End & report fills the demo's numbers, run order against real and questions not asked; the agent's report fills the rest`);
 
     assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0], `${name}: nothing was stored`);
-    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token"], `${name}: only the page and the agent's token were requested`);
+    assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token", "/api/restream/configuration"], `${name}: only the page, local Restream availability and the agent's token were requested`);
     assert.deepEqual(problems, [], `${name}: no console errors, no page errors, no CSP violations`);
     ok(`${name}: nothing stored, only the page and the agent's token requested, no errors`);
     await context.close();

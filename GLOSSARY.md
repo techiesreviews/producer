@@ -69,12 +69,16 @@ The live view the host keeps open during the show: the next question card, the r
 _Avoid_: Dashboard, overlay, live view
 
 **Next question card**:
-The card that holds the one question to ask now, with the alternatives to swap in, Asked and Skip. On a solo show it is titled "Your next point" and offers Said and Skip.
+The card that holds the one question to ask now, with the alternatives to swap in, Asked and Skip. On a solo show it is titled "Live cue" and stays quiet by default. A point chosen in search is titled "Your point" with Said and Skip.
 _Avoid_: Question box, suggestion card
 
 **Suggestion**:
 A prepared question or point the agent picks for now, shown with a few words why.
 _Avoid_: Recommendation, hint, tip
+
+**Live cue**:
+One useful solo follow-up, genuinely missed detail or timing nudge grounded in speech received by the host's agent. The host marks it Used or Dismiss. No cue is valid; the normal next prepared point stays in the Prompter.
+_Avoid_: Next point, automatic script, semantic certainty
 
 **Relevant now**:
 The prepared questions the agent finds on the topic just talked about, listed under the search box by part. The best of them takes the next question card.
@@ -180,8 +184,14 @@ _Avoid_: Import, auto-fill
 ## Viewer chat
 
 **Viewer chat**:
-The stream's chat on Restream, which the agent reads through its own Restream connection and hands to the producer screen. The host marks a message Use, Answered or Skip, and can show Questions only.
+The stream's chat on Restream, read directly after sign-in without an AI agent. The host marks a message Use, Answered or Skip, and can show Questions only. Failed or cancelled retries keep the current show's question history for the end report. Explicit sign-out clears it.
 _Avoid_: Comments, live chat, messages
+
+**AI picks**:
+An off-by-default switch that shares open viewer questions and show context with the connected agent. The host can turn it off while the agent is quiet. Old picks are rejected after opt-out or switching chat connections.
+
+**Read through my agent**:
+The explicit alternative that uses the host's agent and its own Restream connection. Ending or failing this alternative leaves direct sign-in available.
 
 **Agent's pick**:
 The viewer question the agent offers on the next question card, with Use, because it fits what comes next.

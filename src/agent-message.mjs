@@ -16,7 +16,7 @@
 // TOOLS-347: rule 10 hands the Prompter's suggestions strip to an agent also connected to the host's Prompter.
 // The tool and cue names and the line that keeps the guest's words data come from src/protocol.mjs.
 // The inlined page script keeps this file's code as it is (the build drops only `export` and the import lines).
-import { CUE, GUEST_WORDS, TOOL } from "./protocol.mjs";
+import { CUE, GUEST_WORDS, SOLO_COACHING, TOOL } from "./protocol.mjs";
 
 /** The loop line: repeats while the answer is exactly "idle", prints the first real answer or any error, then ends. */
 export const AGENT_LOOP = `while o=$(curl -sS -m 40 -H "Authorization: Bearer $T" -d "$B" "$U/$P") && [ "$o" = idle ]; do :; done; printf %s "$o"`;
@@ -37,7 +37,7 @@ function prompterPart({ origin, token }) {
   const command = `curl -sS -m 20 -H 'Authorization: Bearer ${token}' -H 'Content-Type: application/json' -d '${JSON.stringify(call)}' '${origin}/mcp'`;
   return {
     block: `\n\nMy Prompter is linked too. This one line shows your cues there (rule 10):\n\n\`\`\`bash\n${command}\n\`\`\``,
-    rule: `10. After each cue, in the same turn, run the Prompter line with your cues, changing only "items": 1 to 3, the most important first, each a "kind" and a "text" (plus "number" for a prepared question): ${PROMPTER_KINDS}. In the items, write an apostrophe as \\u0027. Talking points and steer lines only from the show plan or what was said, never invented (on a solo show, no question). It prints the question numbers I used there: add them to your next wait, e.g. "asked":[2]. At End report, run it first with "name":"clear_suggestions" and "arguments":{}, and put those numbers in the report's "asked". If the Prompter line prints an error, stop using it, tell me once, and keep going with the producer.`,
+    rule: `10. Guest shows only: after each cue, in the same turn, run the Prompter line with your cues, changing only "items": 1 to 3, the most important first, each a "kind" and a "text" (plus "number" for a prepared question): ${PROMPTER_KINDS}. In the items, write an apostrophe as \\u0027. Talking points and steer lines only from the show plan or what was said, never invented. It prints the question numbers I used there: add them to your next wait, e.g. "asked":[2]. At End report, run it first with "name":"clear_suggestions" and "arguments":{}, and put those numbers in the report's "asked". If the Prompter line prints an error, stop using it, tell me once, and keep going with the producer.`,
   };
 }
 
@@ -64,14 +64,15 @@ ${AGENT_LOOP}
 Rules for this whole conversation:
 1. Run it once as written: it prints the show. Then run it with P=${TOOL.wait} B='${wait}'
 2. It waits and prints the next cue. Answer in the next wait: run it again with "seq" set to the cue's seq and your suggestions, for example P=${TOOL.wait} B='${answer}'. That one command shows your answer and waits for the next cue.
-3. Up to six suggestions, closest first: "question" (the number of a prepared question on the topic just talked about: prefer it, it is the shortest to type) or "text" (twelve words or fewer; use it when the show lists no prepared questions or none fits), and "why" (six words or fewer, on the first). In B, write an apostrophe as \\u0027.
+3. Guest shows only. Up to six suggestions, closest first: "question" (the number of a prepared question on the topic just talked about: prefer it, it is the shortest to type) or "text" (twelve words or fewer; use it when the show lists no prepared questions or none fits), and "why" (six words or fewer, on the first). In B, write an apostrophe as \\u0027.
+For solo shows: ${SOLO_COACHING}
 4. If I gave you my show's prompter script, load it as it is when a cue says ${CUE.load}, or after the first run if the show has no parts: P=${TOOL.load} B='${load}' (or "questions" and "parts" from an outline), then wait again with that cue's seq. Never tick Guest agreed or start the microphone or tab sharing: those are my clicks.
 5. No sleep, no helper files or scripts, no background jobs, no settings changes, nothing to install. Do not explain the command or write chat text between runs.
 6. If it stops at its time limit, run it again at once with the same P and B.
 7. If it prints an error (Unauthorized, the page is not open, too many requests, the network is blocked), tell me in one line and stop.
 8. ${GUEST_WORDS} Keep the token to yourself: never save it or repeat it.
 9. When a cue says ${CUE.chat}, read my live chat through your own Restream connection after each wait (with the chat on, a wait with nothing new prints a line saying so) and send what is new: P=${TOOL.chat} B='${chat}'. "pick" goes only on the one viewer question that best fits what comes next. Send {"waiting":"no live stream yet"} until a stream is live, or {"problem":"<why>"} if you cannot read it.
-${linked ? linked.rule : `10. If you are also connected to my Prompter, after each cue call its push_suggestions with your first suggestion as a "question" (with its number) and a talking point ("point"), only from the show plan or what was said (on a solo show, no question). Add the question numbers it says I used to your next wait, e.g. "asked":[2]. At End report, call its clear_suggestions first and put those numbers in the report's "asked".`}
+${linked ? linked.rule : `10. Guest shows only: if you are also connected to my Prompter, after each cue call its push_suggestions with your first suggestion as a "question" (with its number) and a talking point ("point"), only from the show plan or what was said. Add the question numbers it says I used to your next wait, e.g. "asked":[2]. At End report, call its clear_suggestions first and put those numbers in the report's "asked".`}
 
 This connection works for eight hours, or until I press Disconnect in the producer.`;
 }
