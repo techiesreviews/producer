@@ -180,8 +180,14 @@ _Avoid_: Import, auto-fill
 ## Viewer chat
 
 **Viewer chat**:
-The stream's chat on Restream, which the agent reads through its own Restream connection and hands to the producer screen. The host marks a message Use, Answered or Skip, and can show Questions only.
+The stream's chat on Restream, read directly after sign-in without an AI agent. The host marks a message Use, Answered or Skip, and can show Questions only. Failed or cancelled retries keep the current show's question history for the end report. Explicit sign-out clears it.
 _Avoid_: Comments, live chat, messages
+
+**AI picks**:
+An off-by-default switch that shares open viewer questions and show context with the connected agent. The host can turn it off while the agent is quiet. Old picks are rejected after opt-out or switching chat connections.
+
+**Read through my agent**:
+The explicit alternative that uses the host's agent and its own Restream connection. Ending or failing this alternative leaves direct sign-in available.
 
 **Agent's pick**:
 The viewer question the agent offers on the next question card, with Use, because it fits what comes next.
