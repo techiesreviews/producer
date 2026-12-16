@@ -1,15 +1,17 @@
 // Synthetic adverse-ordering checks in the actual page. No account, audio or studio capture.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { checkLifecycle, LIFECYCLE_CASES } from "./restream-lifecycle.mjs";
 
 export async function runRecovery({ browser, base, out, widths, standIns, only = "" }) {
   const checks = [], screenshots = [], records = [], layoutFindings = [];
-  const cases = ["history", "alternative", "stale", "quiet", "availability", "marks"];
+  const cases = ["history", "alternative", "stale", "quiet", "availability", "marks", ...LIFECYCLE_CASES];
   let client = 100;
   for (const width of widths) for (const theme of ["light", "dark"]) for (const scenario of cases.filter((s) => !only || s === only)) {
     const context = await browser.newContext({ viewport: { width, height: width < 500 ? 844 : 1000 }, colorScheme: theme, isMobile: width < 500, hasTouch: width < 500, extraHTTPHeaders: { "cf-connecting-ip": `2001:db8:175:${++client}::2` } });
     try {
       await context.addInitScript(standIns);
+      const routing = { login: "success", holdExchange: false, exchanges: [], requests: [], expiresIn: scenario === "refresh" ? 120 : 3600 };
       let login = "success", probeFails = scenario === "availability";
       const page = await context.newPage(), errors = [];
       page.setDefaultTimeout(10000);
@@ -17,14 +19,19 @@ export async function runRecovery({ browser, base, out, widths, standIns, only =
       page.on("pageerror", (error) => errors.push(error.message));
       await context.route(`${base}/api/restream/**`, async (route) => {
         const path = new URL(route.request().url()).pathname.split("/").at(-1);
+        routing.requests.push({ path, body: route.request().postDataJSON() });
+        if (path === "exchange" && routing.holdExchange) { routing.exchanges.push(route); routing.exchangeEntered?.(); return; }
+        if (path === "exchange" && routing.exchangeFails) return route.fulfill({ status: 503, json: { error: "Synthetic exchange failed" } });
         if (path === "configuration" && probeFails) return route.fulfill({ status: 503, json: { error: "Temporary fixture failure" } });
-        const response = path === "configuration" ? { available: true } : path === "start" ? { state: "fixture-state", url: "https://api.restream.io/login?state=fixture-state" } : path === "disconnect" ? { disconnected: true } : { accessToken: "fixture-access", refreshToken: "fixture-refresh", expiresIn: 3600 };
+        const response = path === "configuration" ? { available: true } : path === "start" ? { state: "fixture-state", url: "https://api.restream.io/login?state=fixture-state" } : path === "disconnect" ? { disconnected: true } : { accessToken: "fixture-access", refreshToken: "fixture-refresh", expiresIn: routing.expiresIn };
         await route.fulfill({ json: response });
       });
-      await context.route("https://api.restream.io/login?**", (route) => login === "success"
-        ? route.fulfill({ status: 302, headers: { location: `${base}/auth/restream/callback?code=fixture-code&state=fixture-state` } })
-        : route.fulfill({ contentType: "text/html", body: "<title>Synthetic sign-in</title>" }));
-      if (["history", "quiet"].includes(scenario)) await page.clock.install();
+      await context.route("https://api.restream.io/login?**", (route) => routing.login === "denied"
+        ? route.fulfill({ status: 302, headers: { location: `${base}/auth/restream/callback?error=access_denied&state=fixture-state` } })
+        : login === "success" && routing.login === "success"
+          ? route.fulfill({ status: 302, headers: { location: `${base}/auth/restream/callback?code=fixture-code&state=fixture-state` } })
+          : route.fulfill({ contentType: "text/html", body: "<title>Synthetic sign-in</title>" }));
+      if (["history", "quiet", ...LIFECYCLE_CASES].includes(scenario)) await page.clock.install();
       await page.goto(base);
       const call = async (tool, args = {}) => {
         let timer;
@@ -68,7 +75,9 @@ export async function runRecovery({ browser, base, out, widths, standIns, only =
         const path = join(out, `restream-${width}-${theme}-${screen}.png`);
         await page.screenshot({ path }); screenshots.push(path); records.push({ screen, width, theme, path });
       };
-      if (scenario === "availability") {
+      if (LIFECYCLE_CASES.includes(scenario)) {
+        await checkLifecycle({ scenario, page, context, routing, call, connectChat, connectAgent, plan, shot });
+      } else if (scenario === "availability") {
         await page.waitForFunction(() => !document.querySelector("#chatBtn").dataset.tip?.includes("Checking Restream"));
         assert.equal(await page.locator("#chatBtn").getAttribute("aria-disabled"), null, "R1-8: temporary check failure permits retry");
         assert.match(await page.locator("#chatBtn").textContent(), /try again/);

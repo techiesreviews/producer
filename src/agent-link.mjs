@@ -321,11 +321,11 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
 
     /**
      * A cue from the cue rules: { cue, transcript, position?, guestName? }. Taken while the agent's loop is alive
-     * (true); it goes to the wait held, or to the agent's next call. The end cue is also taken while a loop that has
-     * called on this connection is quiet: the show ends once, so the loop hears End when it comes back.
+     * (true); it goes to the wait held, or to the agent's next call. The end cue and an explicit chat retry are also
+     * taken while a loop that has called on this connection is quiet, so it hears the host's request when it comes back.
      */
     send(item) {
-      const quiet = link.state === "waiting" && called && item.cue === CUE.endReport;
+      const quiet = link.state === "waiting" && called && (item.cue === CUE.endReport || item.cue === CUE.chat);
       if (link.state !== "on" && !quiet) return false;
       queue(item);
       return true;

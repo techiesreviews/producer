@@ -182,3 +182,30 @@ test("overlapping cancelled exchange and new grant never replaces the new token 
   assert.equal(f.calls.at(-1).body.refreshToken, "fixture-obsolete-r");
   await f.link.disconnect();
 });
+
+
+test("R2-6: the first socket opening establishes a session; refresh and recovery retain that boundary", async () => {
+  const f = fixture();
+  await f.link.connect();
+  assert.equal(f.link.view().established, false);
+  let finish;
+  const original = f.net.request;
+  f.net.request = (path, body) => path === "exchange" ? new Promise((resolve) => { finish = resolve; }) : original(path, body);
+  const pending = f.callback();
+  assert.equal(f.link.view().established, false, "popup approval is not an established chat session");
+  finish({ accessToken: "fixture-initial", refreshToken: "fixture-initial-r", expiresIn: 120 }); await pending;
+  assert.equal(f.link.view().established, false, "initial socket handshake is still cancellable");
+  f.sockets.at(-1).emit("close"); await f.advance(1000);
+  assert.equal(f.link.view().established, false, "initial handshake retry is still cancellable");
+  f.sockets.at(-1).emit("open");
+  assert.equal(f.link.view().established, true);
+  f.net.request = original;
+  await f.advance(89_000);
+  assert.equal(f.link.view().phase, "connecting");
+  assert.equal(f.link.view().established, true, "refresh handshake belongs to the established session");
+  f.sockets.at(-1).emit("close");
+  assert.equal(f.link.view().established, true, "reconnect belongs to the established session");
+  await f.link.disconnect();
+  assert.equal(f.link.view().established, false);
+  assert.equal(f.jobs.size, 0);
+});

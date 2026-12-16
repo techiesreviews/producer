@@ -60,20 +60,25 @@ The current account's Creator Studio app must not be reused. Its broader permiss
 - Messages arrive through Restream's receive-only WebSocket. Producer sends no replies or chat writes.
 - Questions ending in a question mark have Use, Answered and Skip. Questions only hides other chat.
 - The rundown and timer continue if chat drops. Reconnect uses bounded backoff and ignores repeated or unknown events.
-  Failed or cancelled sign-in retries retain the show's questions and answer history for the end report.
+  Failed or cancelled sign-in retries retain the show's questions and answer history for the end report,
+  including cancellation after popup approval or during the first socket handshake.
   A temporary availability-check failure offers retry; missing app configuration remains unavailable.
 - **AI picks** starts off. Turning it on shares up to 20 open viewer questions and show context with the connected agent.
   The agent can pick an existing question. The host still presses Use. Turning it off, disconnecting the agent or
   disconnecting chat clears picks and rejects replies from earlier consent sessions. Sharing can be switched off
-  while the agent is quiet. Both MCP and the copied command receive consented questions during quiet stretches.
+  while the agent is quiet or a refreshed connection is still opening. Both MCP and the copied command receive
+  consented questions during quiet stretches.
 - **Read through my agent** retains the earlier agent connection as an explicit alternative. That choice shares
-  chat with the host's own agent and its provider and requires the agent's own Restream connection. Ending or failing
-  that alternative makes direct sign-in available again without AI.
+  chat with the host's own agent and its provider and requires the agent's own Restream connection. A failed
+  alternative keeps its retry and reason on the live control; setup also offers direct sign-in without AI.
+  Ending the alternative makes direct sign-in available again without AI. Switching sources keeps genuine
+  answered and skipped questions and reconciles replays.
 - Disconnect stops the socket, clears credentials, timers and viewer data in this tab, and asks Restream to revoke
   the token pair. If Restream cannot confirm revocation, the control's tooltip says so. End & report instead keeps
   the viewer questions in the report until the page closes.
 - Wave.video, OBS and Other keep the control switched off with the Restream-only reason in its tooltip.
 - Load demo show includes made-up viewer messages. The control says **Demo chat · simulated**. No sign-in or AI is used.
+  Leaving demo chat clears simulated viewers before either real source starts.
 
 Credentials and chat live only in memory. There is no browser session or local storage, server token store,
 request-body log or account history. Reloading requires another sign-in. Configuration and test limits are in

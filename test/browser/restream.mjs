@@ -10,8 +10,9 @@ function standIns() {
   class FixtureSocket extends EventTarget {
     constructor(url) {
       super(); this.url = String(url); this.readyState = 0; sockets.push(this);
-      queueMicrotask(() => { this.readyState = 1; this.dispatchEvent(new Event("open")); });
+      if (!this.url.startsWith("wss://chat.api.restream.io") || !window.__fixture.holdChatOpen) queueMicrotask(() => this.open());
     }
+    open() { this.readyState = 1; this.dispatchEvent(new Event("open")); }
     emit(data) { this.dispatchEvent(new MessageEvent("message", { data: typeof data === "string" ? data : JSON.stringify(data) })); }
     send(raw) {
       if (this.url.startsWith("wss://chat.api.restream.io")) throw Error("No chat writes allowed");
@@ -34,8 +35,8 @@ function standIns() {
 }
 
 export async function run({ browser, base, out, widths = [1366, 390] }) {
-  const recovery = await runRecovery({ browser, base, out, widths, standIns, only: process.env.PRODUCER_R1_CASE || "" });
-  if (process.env.PRODUCER_R1_CASE) return recovery;
+  const recovery = await runRecovery({ browser, base, out, widths, standIns, only: process.env.PRODUCER_R2_CASE || process.env.PRODUCER_R1_CASE || "" });
+  if (process.env.PRODUCER_R1_CASE || process.env.PRODUCER_R2_CASE) return recovery;
   const { checks, screenshots, records, layoutFindings } = recovery;
   let client = 0;
   for (const width of widths) for (const theme of ["light", "dark"]) {

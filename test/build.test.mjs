@@ -102,11 +102,18 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
 function assertPageSockets(source) {
   assert.equal([...source.matchAll(/\bWebSocket\b/g)].length, 2, "every WebSocket reference belongs to an authorized factory");
   assert.deepEqual([...source.matchAll(/\bnew\s+WebSocket\s*\(([^;]*?)\)/g)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url'], "only relay and direct Restream socket factories");
-  assert.deepEqual([...source.matchAll(/\bnet\.socket\([^;]*?\);/g)].map((m) => m[0]), [
-    'net.socket(`${RS_CHAT_URL}?accessToken=${encodeURIComponent(pair.accessToken)}`);',
-    'net.socket(relayProtocols(link.token));',
-    'net.socket(relayProtocols(token));',
-  ], "only the authorized relay protocol and exact Restream destination reach the factories");
+  // Pin references to the injected network objects too, rather than recognizing statements by punctuation.
+  // This includes documentation comments, parameter bindings and supplied objects.
+  // Aliases, computed properties and optional calls introduce or change a reference and fail this contract.
+  assert.deepEqual([...source.matchAll(/\bnet\b(?:\.[A-Za-z_$][\w$]*)?/g)].map((m) => m[0]), [
+    "net.request", "net.socket", "net", "net.request", "net.socket", "net.request", "net.request", "net.request", "net.request",
+    "net.token", "net.open", "net", "net.token", "net.open", "net", "net", "net.socket", "net.token", "net.socket", "net", "net", "net",
+  ], "every network object reference belongs to the authorized transport contract");
+  for (const call of [
+    'net.socket(`${RS_CHAT_URL}?accessToken=${encodeURIComponent(pair.accessToken)}`)',
+    'net.socket(relayProtocols(link.token))',
+    'net.socket(relayProtocols(token))',
+  ]) assert.equal(source.split(call).length, 2, "only the authorized relay protocol and exact Restream destination reach the factories");
   assert.equal([...source.matchAll(/\bRS_CHAT_URL\b/g)].length, 2);
   assert.ok(source.includes('const RS_CHAT_URL = "wss://chat.api.restream.io/ws";'));
 }
@@ -117,6 +124,21 @@ test("R1-9: socket guard rejects an ordinary unauthorized semicolon statement", 
   }
   assert.throws(() => assertPageSockets(script.replace('net.socket(`${RS_CHAT_URL}?accessToken=', 'net.socket(`wss://unauthorized.example/ws?accessToken=')));
   assert.throws(() => assertPageSockets(script.replace('const RS_CHAT_URL = "wss://chat.api.restream.io/ws";', 'const RS_CHAT_URL = "wss://unauthorized.example/ws";')));
+});
+
+for (const extra of [
+  'net.socket("wss://unauthorized.example/ws")',
+  'net.socket?.("wss://unauthorized.example/ws")',
+  'net?.socket("wss://unauthorized.example/ws")',
+  'net?.socket?.("wss://unauthorized.example/ws")',
+  'net["socket"]("wss://unauthorized.example/ws")',
+  'net["sock" + "et"]("wss://unauthorized.example/ws")',
+  'const openSocket = net.socket; openSocket("wss://unauthorized.example/ws")',
+  'const { socket: openSocket } = net; openSocket("wss://unauthorized.example/ws")',
+  'const alias = net; alias.socket("wss://unauthorized.example/ws")',
+]) test(`R2-11: socket guard rejects ${extra}`, () => {
+  assert.doesNotThrow(() => new Function(script + `\n${extra}\n`), "the mutation is valid JavaScript");
+  assert.throws(() => assertPageSockets(script + `\n${extra}\n`));
 });
 
 test("the policy pins the page's own script and style by hash and allows nothing from outside", () => {

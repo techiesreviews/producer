@@ -44,7 +44,8 @@ export function restreamButton({ stream, link }) {
 
 /** net.request is this site's JSON proxy; net.socket never sends. open must run inside the user's click. */
 export function createRestreamLink({ net, origin, open, onChange = () => {}, onMessage = () => {}, timers = globalThis, now = () => Date.now() }) {
-  let phase = "off", reason = "", available = true, epoch = 0;
+  let phase = "off", reason = "", available = true, epoch = 0, established = false;
+  // The first open establishes the session. Later refresh/reconnect handshakes remain part of that session.
   let popup = null, pending = null, pair = null, ws = null, retry = 0;
   let refreshJob = 0, retryJob = 0, heartbeatJob = 0, signJob = 0, popupJob = 0;
   const seen = new Map();
@@ -52,7 +53,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
   const closedDestinations = new Set();
   const destinationProblem = () => closedDestinations.size || [...destinations.values()].some((d) => d.status === "error")
     ? "A Restream destination is not connected. Check your live stream in Restream." : "";
-  const view = () => ({ phase, reason, available });
+  const view = () => ({ phase, reason, available, established });
   const set = (p, r = "") => { phase = p; reason = r; onChange(view()); };
   function closeSocket() {
     const old = ws; ws = null;
@@ -92,7 +93,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
       heartbeatJob = timers.setTimeout(() => dropped(socket, version), 60_000);
     };
     heartbeat(); // bounds the opening handshake too
-    socket.addEventListener("open", () => { if (alive()) { set("waiting"); heartbeat(); } });
+    socket.addEventListener("open", () => { if (alive()) { established = true; set("waiting"); heartbeat(); } });
     socket.addEventListener("message", ({ data }) => {
       if (!alive() || typeof data !== "string" || data.length > 32_768) return;
       let action; try { action = JSON.parse(data); } catch { return; }
@@ -154,7 +155,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
     async connect() {
       if (available === false || !["off", "failed"].includes(phase)) return;
       epoch++; const version = epoch;
-      clear(); pair = null; destinations.clear(); closedDestinations.clear(); retry = 0;
+      clear(); pair = null; established = false; destinations.clear(); closedDestinations.clear(); retry = 0;
       popup = open();
       if (!popup) { set("failed", "Your browser blocked the Restream window. Allow pop-ups, then try again."); return; }
       set("signing");
@@ -188,7 +189,7 @@ export function createRestreamLink({ net, origin, open, onChange = () => {}, onM
       catch { if (version === epoch) fail("Restream sign-in failed. Try again."); }
     },
     async disconnect() {
-      const old = pair; pair = null; epoch++; clear(); seen.clear(); destinations.clear(); closedDestinations.clear(); set("off");
+      const old = pair; pair = null; established = false; epoch++; clear(); seen.clear(); destinations.clear(); closedDestinations.clear(); set("off");
       try { await revoke(old); }
       catch { if (phase === "off") set("off", "Chat stopped here. Restream could not confirm sign-out. Remove Producer from your Restream applications if needed."); }
     },

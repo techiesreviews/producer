@@ -374,7 +374,7 @@ demoBtn.addEventListener("click", () => {
     if (streamName() === "restream" && viewers.view().phase === "off" && restream.view().phase === "off") {
       chatMode = "demo";
       viewers.directState("on");
-      for (const message of DEMO_CHAT) viewers.directMessage(message, chatStamp);
+      for (const message of DEMO_CHAT) viewers.directMessage(message, chatStamp, { simulated: true });
       renderChatBtn(); renderChat();
     }
   }
@@ -474,9 +474,10 @@ function renderChatBtn() {
   const agentOff = legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : "");
   label(chatAgentBtn, chatMode === "agent" ? legacy.state : null, agentOff || (chatMode === "agent" ? legacy.tip : "Your own agent reads chat through its Restream connection. This shares chat with your agent and its provider."), ...(agentOff ? [offMark(), " "] : []), chatMode === "agent" ? legacy.text : "Read through my agent");
   switchOff(chatAgentBtn, agentOff);
-  chatAiSw.setAttribute("aria-checked", String(Boolean(viewers.aiContext())));
-  chatAiSw.dataset.tip = viewers.aiContext() ? "On: viewer questions and show context go to your connected agent. Press to stop AI picks." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
-  const aiOff = viewers.aiContext() ? "" : chatMode === "agent" ? "Your agent already reads this chat. Disconnect it to use direct Restream chat." : agent.view().state !== "on" ? "Connect your agent first. Viewer questions work without AI." : !["on", "waiting", "reconnecting"].includes(viewers.view().phase) ? "Connect viewer chat first." : "";
+  const { picksEnabled } = viewers.view();
+  chatAiSw.setAttribute("aria-checked", String(picksEnabled));
+  chatAiSw.dataset.tip = picksEnabled ? "On: viewer questions and show context go to your connected agent. Press to stop AI picks." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
+  const aiOff = picksEnabled ? "" : chatMode === "agent" ? "Your agent already reads this chat. Disconnect it to use direct Restream chat." : agent.view().state !== "on" ? "Connect your agent first. Viewer questions work without AI." : !["on", "waiting", "reconnecting"].includes(viewers.view().phase) ? "Connect viewer chat first." : "";
   switchOff(chatAiSw, aiOff);
   const aiMark = chatAiSw.querySelector(".off-mark");
   if (aiOff && !aiMark) chatAiSw.prepend(offMark());
@@ -484,17 +485,18 @@ function renderChatBtn() {
   if (chatAiSw.getAttribute("aria-describedby") === "tip") tooltip.show(chatAiSw);
 }
 
-function chatControl() {
+function chatControl(inPanel = false) {
   if (chatMode === "demo") return { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. Press to clear the demo chat.", off: "" };
-  if (chatMode === "agent" && !["off", "failed"].includes(viewers.view().phase)) return chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
+  if (chatMode === "agent" && (inPanel || !["off", "failed"].includes(viewers.view().phase))) return chatButton({ stream: streamName(), agent: agent.view().state, chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
   return restreamButton({ stream: streamName(), link: restream.view() });
 }
 
 /** Connect Restream chat (the setup's button, or the panel's own): connect, or disconnect a connected chat. */
 function pressChat(button) {
   if (button.getAttribute("aria-disabled") === "true") return;
-  if (chatMode === "agent" && !["off", "failed"].includes(viewers.view().phase)) { pressAgentChat(); return; }
-  if (chatMode === "demo" || !["off", "failed"].includes(restream.view().phase)) chatOff(restream.view().phase === "signing");
+  if (chatMode === "agent" && (button === chatRetry || !["off", "failed"].includes(viewers.view().phase))) { pressAgentChat(); return; }
+  if (chatMode === "demo") { viewers.discardSimulated(); chatOff(true); }
+  else if (!["off", "failed"].includes(restream.view().phase)) chatOff(!restream.view().established);
   else { viewers.disconnect(); agent.unsend(CUE.chat); chatMode = "direct"; void restream.connect(); }
   renderChatBtn();
   renderChat();
@@ -505,13 +507,23 @@ function pressAgentChat() {
   if (chatAgentBtn.getAttribute("aria-disabled") === "true") return;
   const legacy = chatMode === "agent";
   if (legacy && ["on", "waiting", "asking"].includes(viewers.view().phase)) chatOff(true);
-  else { if (!legacy) chatOff(true); chatMode = "agent"; viewers.ask(AGENT_WAYS[agentKey()].name, () => agent.send({ cue: CUE.chat, transcript: [], ...cueContext() })); }
+  else {
+    if (!legacy) {
+      if (chatMode === "demo") viewers.discardSimulated();
+      chatOff(true);
+    }
+    chatMode = "agent";
+    viewers.ask(AGENT_WAYS[agentKey()].name, () => {
+      agent.unsend(CUE.chat);
+      return agent.send({ cue: CUE.chat, transcript: [], ...cueContext() });
+    });
+  }
   renderChatBtn(); renderChat();
 }
 chatAgentBtn.addEventListener("click", pressAgentChat);
 chatAiSw.addEventListener("click", () => {
   if (chatAiSw.getAttribute("aria-disabled") === "true") return;
-  viewers.setPicks(!viewers.aiContext());
+  viewers.setPicks(!viewers.view().picksEnabled);
   renderChatBtn(); renderChat(); renderCard();
 });
 
@@ -629,7 +641,7 @@ function renderChat() {
   let key = "";
   if (!restream) [state, key] = [[offMark(), "Restream streams only"], "obs"];
   else {
-    const said = chatControl();
+    const said = chatControl(true);
     label(chatRetry, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
     switchOff(chatRetry, said.off);
     chatNote.textContent = v.phase === "on" && !v.messages.length ? "No messages yet" : questionsOnly && v.messages.length && !v.messages.some((m) => m.q) ? "No questions yet" : "";
