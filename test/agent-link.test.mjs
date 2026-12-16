@@ -861,3 +861,22 @@ test("R2-9: an explicit chat retry queues for a quiet connected agent without cl
   assert.equal(cue.cue, CUE_NAMES.chat);
   link.disconnect();
 });
+
+test("R3-7: chat readiness matches send acceptance and resets on a fresh connection", async () => {
+  const { link, call, connect, timers } = setup();
+  await connect();
+  assert.equal(link.canSend(CUE_NAMES.chat), false);
+  assert.equal(link.send({ cue: CUE_NAMES.chat, transcript: [] }), false);
+  await call("get_context"); await timers.tick(AGENT_QUIET_MS);
+  assert.equal(link.canSend(CUE_NAMES.chat), true);
+  assert.equal(link.send({ cue: CUE_NAMES.chat, transcript: [] }), true);
+  link.disconnect();
+  assert.equal(link.canSend(CUE_NAMES.chat), false, "disconnect clears the previous activity");
+  // Each setup owns one relay object; a new token belongs to a new relay, not its revoked predecessor.
+  const fresh = setup(); await fresh.connect();
+  assert.equal(fresh.link.canSend(CUE_NAMES.chat), false);
+  assert.equal(fresh.link.send({ cue: CUE_NAMES.chat, transcript: [] }), false);
+  await fresh.call("get_context");
+  assert.equal(fresh.link.canSend(CUE_NAMES.chat), true);
+  fresh.link.disconnect();
+});

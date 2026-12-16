@@ -100,6 +100,7 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
 
 // Keep the socket guard independently mutation-testable against the exact built script.
 function assertPageSockets(source) {
+  assert.equal(source.split("socket: (url) => new WebSocket(url),").length, 2, "the Restream factory forwards its address unchanged");
   assert.equal([...source.matchAll(/\bWebSocket\b/g)].length, 2, "every WebSocket reference belongs to an authorized factory");
   assert.deepEqual([...source.matchAll(/\bnew\s+WebSocket\s*\(([^;]*?)\)/g)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url'], "only relay and direct Restream socket factories");
   // Pin references to the injected network objects too, rather than recognizing statements by punctuation.
@@ -124,6 +125,13 @@ test("R1-9: socket guard rejects an ordinary unauthorized semicolon statement", 
   }
   assert.throws(() => assertPageSockets(script.replace('net.socket(`${RS_CHAT_URL}?accessToken=', 'net.socket(`wss://unauthorized.example/ws?accessToken=')));
   assert.throws(() => assertPageSockets(script.replace('const RS_CHAT_URL = "wss://chat.api.restream.io/ws";', 'const RS_CHAT_URL = "wss://unauthorized.example/ws";')));
+});
+
+test("R3-8: the socket factory must forward its destination unchanged", () => {
+  const changed = script.replace('socket: (url) => new WebSocket(url)', 'socket: (url) => { url = url.replace("/ws", "/other"); return new WebSocket(url); }');
+  assert.notEqual(changed, script, "the fixture changes the real factory");
+  assert.doesNotThrow(() => new Function(changed));
+  assert.throws(() => assertPageSockets(changed), "changing the destination inside the factory is forbidden");
 });
 
 for (const extra of [

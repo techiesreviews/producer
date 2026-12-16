@@ -53,6 +53,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
   let askedSeq = 0; // the newest show cue sent
   let settledSeq = 0; // the newest cue the agent answered, or came back past with no answer
   let onSettled = () => {};
+  const canSend = (name) => link.state === "on" || (link.state === "waiting" && called && (name === CUE.endReport || name === CUE.chat));
   function settle(upTo) {
     if (upTo <= settledSeq) return;
     settledSeq = upTo;
@@ -254,6 +255,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
 
   return {
     view,
+    canSend,
 
     /** Copy connect message: a fresh token when there is none, the relay opened, and the message's parts. */
     async connect() {
@@ -325,8 +327,7 @@ export function createAgentLink({ net, onChange = () => {}, show = () => null, l
      * taken while a loop that has called on this connection is quiet, so it hears the host's request when it comes back.
      */
     send(item) {
-      const quiet = link.state === "waiting" && called && (item.cue === CUE.endReport || item.cue === CUE.chat);
-      if (link.state !== "on" && !quiet) return false;
+      if (!canSend(item.cue)) return false;
       queue(item);
       return true;
     },

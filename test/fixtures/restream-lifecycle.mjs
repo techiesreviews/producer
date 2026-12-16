@@ -91,6 +91,20 @@ export async function checkLifecycle({ scenario, page, context, routing, call, c
     assert.equal(await page.locator("#chatBtn").getAttribute("aria-disabled"), null);
     assert.match(await page.locator("#chatAgentBtn").getAttribute("data-tip"), /Synthetic second failure/);
     await shot("setup-agent-failed");
+    await page.locator("#connectBtn").click(); // Disconnect the established agent before creating a fresh connection.
+    await page.locator("#connectBtn").click();
+    assert.equal(await page.locator("#chatAgentBtn").getAttribute("aria-disabled"), "true", "R3-7: setup retry waits for the fresh agent's first call");
+    await resume();
+    assert.equal(await live.getAttribute("aria-disabled"), "true", "R3-7: live retry cannot claim an unaccepted request");
+    await live.evaluate((button) => button.click());
+    assert.match(await live.textContent(), /try again/);
+    await shot("fresh-agent-retry-waits", "#chat");
+    await call("get_context");
+    assert.equal(await live.getAttribute("aria-disabled"), null);
+    await live.click();
+    assert.match(await live.textContent(), /Connecting/);
+    await call("post_chat", { problem: "Synthetic recovered-agent failure" });
+    await setup();
     await page.locator("#chatAgentBtn").click(); // Retry explicitly, then end the alternative using its existing control.
     await page.locator("#chatAgentBtn").click();
     await page.locator("#connectBtn").click(); // Independent direct sign-in works with no agent.
@@ -153,7 +167,9 @@ export async function checkLifecycle({ scenario, page, context, routing, call, c
   } else if (scenario === "replay") {
     await emit("Open question?", "second-distinct-id");
     await exhaust(); await setup(); await connectAgent(); await page.locator("#chatAgentBtn").click();
-    const replay = ["Answered question?", "Skipped question?", "Open question?"].map((text) => ({ author: "Sample viewer", platform: "YouTube", time: new Date(1797350000 * 1000).toISOString(), text, pick: "Synthetic replay" }));
+    const instant = new Date(1797350000 * 1000);
+    const times = [instant.toISOString().replace(".000Z", "Z"), new Date(instant.getTime() + 3600000).toISOString().replace("Z", "+01:00"), instant.toISOString()];
+    const replay = ["Answered question?", "Skipped question?", "Open question?"].map((text, index) => ({ author: "Sample viewer", platform: "YouTube", time: times[index], text, pick: "Synthetic replay" }));
     await call("post_chat", { problem: "Synthetic alternative failure" });
     await page.locator("#chatAgentBtn").click();
     await call("post_chat", { messages: replay });
