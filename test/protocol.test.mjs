@@ -181,15 +181,57 @@ const HAND_TYPED = [
   [/["']t\.["']|["']producer["']/, "the relay subprotocol (relayProtocols)"],
 ];
 
+/**
+ * The unbundled suite source (kept in the tree, never built or served) has four unrelated values that happen to
+ * match protocol constants: the Producer app id in the suite menu, its self-menu check, and two local helper poll
+ * timeouts. Only these exact lines are excused (TOOLS-624 R1-13); every other suite line and file stays checked.
+ */
+const UNRELATED_SUITE = new Map([
+  ["src/suite/suite-nav.js", new Map([
+    ["{ id: 'producer', label: 'Producer', href: 'https://producer.techies.tools' },", "the relay subprotocol (relayProtocols)"],
+    ["const stayOpen = currentApp === 'prompter' || currentApp === 'producer';", "the relay subprotocol (relayProtocols)"],
+    ["body: JSON.stringify({ since: this._pollSeq, timeoutMs: 25000 }),", "the wait's hold (WAIT_HOLD_MS)"],
+  ])],
+  ["src/suite/video-folder.js", new Map([
+    ["subscribe(onEvent, { since = 0, timeoutMs = 25000 } = {}) {", "the wait's hold (WAIT_HOLD_MS)"],
+  ])],
+]);
+const typedHits = (file, line) => {
+  const text = code(line).trim();
+  return HAND_TYPED.filter(([re, what]) => re.test(text) && UNRELATED_SUITE.get(file)?.get(text) !== what).map(([, what]) => what);
+};
+
 test("guard: no src/ file but src/protocol.mjs types a tool or cue name, a protocol timing or an error code by hand", () => {
   const found = [];
   for (const file of sourceFiles()) {
     const name = relative(root, file);
-    if (name === "src/protocol.mjs" || name.startsWith("src/suite/")) continue;
+    if (name === "src/protocol.mjs") continue;
     const lines = code(readFileSync(file, "utf8")).split("\n");
-    for (const [i, line] of lines.entries()) for (const [re, what] of HAND_TYPED) if (re.test(line)) found.push(`${name}:${i + 1} types ${what}`);
+    for (const [i, line] of lines.entries()) for (const what of typedHits(name, line)) found.push(`${name}:${i + 1} types ${what}`);
   }
   assert.deepEqual(found, []);
+});
+
+test("guard: the only exception is four exact unrelated suite lines; suite files are still checked and other hand-typed values fail", () => {
+  assert.ok(sourceFiles().some((file) => relative(root, file).startsWith("src/suite/")), "suite source files are in the guarded set");
+  const allowed = [
+    ["src/suite/suite-nav.js", "{ id: 'producer', label: 'Producer', href: 'https://producer.techies.tools' },"],
+    ["src/suite/suite-nav.js", "const stayOpen = currentApp === 'prompter' || currentApp === 'producer';"],
+    ["src/suite/suite-nav.js", "body: JSON.stringify({ since: this._pollSeq, timeoutMs: 25000 }),"],
+    ["src/suite/video-folder.js", "subscribe(onEvent, { since = 0, timeoutMs = 25000 } = {}) {"],
+  ];
+  for (const [file, line] of allowed) {
+    assert.deepEqual(typedHits(file, line), [], `${file} allows only its exact unrelated line`);
+    assert.notDeepEqual(typedHits("src/suite/other.js", line), [], "the same line in another suite file is still a finding");
+  }
+  assert.deepEqual(typedHits("src/suite/suite-nav.js", "const id = 'producer';"), ["the relay subprotocol (relayProtocols)"], "another producer app identifier is not excused");
+  assert.deepEqual(typedHits("src/suite/suite-nav.js", "const stayOpen = currentApp === 'producer';"), ["the relay subprotocol (relayProtocols)"]);
+  assert.deepEqual(typedHits("src/suite/suite-nav.js", "const body = JSON.stringify({ since: 1, timeoutMs: 25000 });"), ["the wait's hold (WAIT_HOLD_MS)"]);
+  assert.deepEqual(typedHits("src/suite/video-folder.js", "const opts = { timeoutMs: 25000 };"), ["the wait's hold (WAIT_HOLD_MS)"]);
+  assert.deepEqual(typedHits("src/suite/video-folder.js", "if (e.code === 4001) return;"), ["a relay close code (RELAY_CLOSE)"]);
+  assert.deepEqual(typedHits("src/suite/suite-nav.js", 'if (tool === "load_show") run();'), ["the tool name load_show"]);
+  assert.deepEqual(typedHits("src/app.js", allowed[0][1]), ["the relay subprotocol (relayProtocols)"]);
+  assert.deepEqual(typedHits("src/suite", allowed[0][1]), ["the relay subprotocol (relayProtocols)"]);
 });
 
 test("guard: it does catch a hand-typed name, timing and code", () => {
