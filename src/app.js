@@ -55,7 +55,8 @@ function choices(group, onPick = () => {}) {
 
 const modeSeg = $("modeSeg");
 let solo = true;
-// Solo browser recovery can replace the target without changing the agent's copied connection.
+// Solo recovery can replace the target without changing the agent's connection. Copying while Waiting reuses that
+// connection, so only its actual Disconnect clears the conservative guest-handoff requirement.
 let soloPrompterChanged = false;
 choices(modeSeg, (v) => {
   const needsGuestHandoff = solo && v === 'guest' && soloPrompterChanged;
@@ -197,7 +198,7 @@ const PROMPTER_TIPS = {
   on: "Your agent is linked to your Prompter: your questions show there too.",
   elsewhere: "Your Prompter is linked in another of its tabs.",
   failed: "Your Prompter could not be reached. Your questions show here only.",
-  stopped: "Listening stopped. Retry to link your Prompter again.",
+  stopped: "Your Prompter is disconnected. Retry to link it again.",
   blocked: "Your browser blocked the Prompter tab. Click to open it.",
   held: "Copy the message first, then click to open your Prompter.",
   ended: "Your Prompter tab disconnected. Your questions show here only.",
@@ -310,7 +311,6 @@ renderAgent(agent.view());
 // copies and opens: an older one still on its way, or one whose connection ended meanwhile (Disconnect, another pick),
 // leaves the clipboard, the message box and the tabs alone.
 async function copyWay(kind) {
-  soloPrompterChanged = false;
   way = kind;
   const key = agentKey();
   const withPrompter = prompterOn;

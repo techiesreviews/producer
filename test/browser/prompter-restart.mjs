@@ -91,13 +91,19 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       await page.waitForFunction(() => document.getElementById('prompterSw').dataset.tip.startsWith('Your agent is linked'));
       return target;
     }
-    async function request(text) {
-      await page.clock.fastForward(61_000);
-      await page.evaluate(({ text, piece }) => {
+    async function request(text, { manual = false } = {}) {
+      // The late-success case needs the existing manual cooldown while the old 15-second fetch is still live.
+      // Other cases exercise automatic pauses. The hidden handler is a fixture, not a visible solo control.
+      await page.clock.fastForward(manual ? 11_000 : 61_000);
+      await page.evaluate(({ text, piece, manual }) => {
         window.__pendingCue = window.__relay.call('wait_for_cue', { seq: window.__seq ?? 0 });
         window.__speech.emit({ type: 'text', source: 'host', piece, final: true, text, start: piece * 32, end: piece * 32 + 31 });
         window.__speech.emit({ type: 'pause', source: 'host' });
-      }, { text, piece: ++piece });
+        if (manual) {
+          if (document.getElementById('suggestBtn').getAttribute('aria-disabled') === 'true') throw Error('Manual fixture request is not ready');
+          document.getElementById('suggestBtn').click();
+        }
+      }, { text, piece: ++piece, manual });
       return page.evaluate(async () => {
         let c = (await window.__pendingCue).result;
         while (c.cue === 'read_chat') c = (await window.__relay.call('wait_for_cue', { seq: c.seq })).result;
@@ -143,23 +149,27 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       if (!holdThroughFresh) { releasePush(); releasePush = null; await heldReply; }
       await page.locator('#backBtn').click();
       assert.equal(await page.locator('#prompterSw').innerText(), 'Retry my Prompter', 'Stop must expose the existing explicit recovery control');
-      assert.equal(await page.locator('#prompterSw').getAttribute('data-tip'), 'Listening stopped. Retry to link your Prompter again.');
-      assert.equal(await page.locator('#prompterSay').textContent(), 'Listening stopped. Retry to link your Prompter again.');
+      assert.equal(await page.locator('#prompterSw').getAttribute('data-tip'), 'Your Prompter is disconnected. Retry to link it again.');
+      assert.equal(await page.locator('#prompterSay').textContent(), 'Your Prompter is disconnected. Retry to link it again.');
       assert.notEqual(await page.locator('#prompterSw').getAttribute('aria-disabled'), 'true');
       const pendingShot = join(out, `restart-reconnect-${name}.png`);
       await page.keyboard.press('Escape'); await page.screenshot({ path: pendingShot, fullPage: true }); screenshots.push(pendingShot);
       await openTarget(page.locator('#prompterSw'));
       await clearTargets(); // Reconnection alone must not replay the old cue.
       await page.locator('#goBtn').click();
-      c = await request('A separate deployment failed because its fallback contact was missing.');
+      c = await request('A separate deployment failed because its fallback contact was missing.', { manual: holdThroughFresh });
       assert.notEqual(c.coaching.recent.at(-1).text, 'The first release failed when its restore alert disappeared.');
       assert.equal((await answer(c, 'fresh')).result.shown, 1);
-      await delivered(1, 'fresh');
       if (holdThroughFresh) {
+        assert.equal(await page.locator('#qMain').innerText(), 'Who handles synthetic failure fresh?');
+        const oldResponse = page.waitForResponse(response => response.url() === `${base}/api/prompter-cue` && response.request().postDataJSON().token === rigs[0].token && response.request().postDataJSON().operation === 'push');
         releasePush(); releasePush = null;
         let timer;
         try { await Promise.race([heldReply, new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Retired response did not settle')), 3000); })]); }
         finally { clearTimeout(timer); }
+        const response = await oldResponse;
+        assert.equal(response.status(), 200, 'the retired successful reply is released before its fetch abort deadline');
+        await response.finished();
       }
       assert.equal(await page.locator('#qMain').innerText(), 'Who handles synthetic failure fresh?');
       await delivered(1, 'fresh');
@@ -220,7 +230,7 @@ export async function run({ browser, base, out, widths = [390, 1280], paceNextSu
       assert.equal(await page.locator('#report').isVisible(), true);
       assert.equal(await activeTracks(), 0);
       assert.deepEqual(await page.evaluate(() => [localStorage.length, sessionStorage.length]), [0, 0]);
-      checks.push(`${name}: pending push/answer, quick Listen, stale rejection, explicit Retry, distinct automatic fresh pause after cooldown, real bridge and both actual target queues/surfaces, repeated restart, failed mic, opt-out/closed target or End/Disconnect during recovery; no automatic tabs or storage`);
+      checks.push(`${name}: pending push/answer, quick Listen, stale rejection, explicit Retry, ${holdThroughFresh ? 'fresh manual fixture after 11 seconds and successful retired reply' : 'distinct automatic fresh pause after cooldown'}, real bridge and both actual target queues/surfaces, repeated restart, failed mic, opt-out/closed target or End/Disconnect during recovery; no automatic tabs or storage`);
     } finally {
       releasePush?.(); releaseToken?.();
       for (const r of rigs) r.link.disconnect();

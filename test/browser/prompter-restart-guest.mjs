@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { standIns } from './solo.mjs';
 const TARGET = 'https://prompter.techies.tools';
 
-export async function run({ browser, base, paceNextSuite = false }) {
+export async function run({ browser, base, paceNextSuite = true }) {
   if (!process.env.KIT_PROMPTER_ROOT) return { checks: [], screenshots: [], skipped: ['KIT_PROMPTER_ROOT is required'] };
   const { rig } = await import('../integration/prompter-rig.mjs');
   const checks = [];
   let lastProducerTokenAt = 0;
-  for (const kind of ['paste', 'mcp']) {
+  for (const kind of ['paste', 'mcp']) for (const repeatWaiting of [false, true]) {
     const context = await browser.newContext();
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
     await context.addInitScript({ content: `
@@ -52,6 +52,7 @@ export async function run({ browser, base, paceNextSuite = false }) {
     }
     try {
       await page.goto(base);
+      await page.clock.install(); await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
       await page.locator('#planBtn').click();
       await page.locator('#planIn').fill('Show: Synthetic guest recovery\n30 Release\n1. Who owns the fallback?');
       await page.locator('#manualBtn').click(); await page.locator('#backBtn').click();
@@ -68,6 +69,14 @@ export async function run({ browser, base, paceNextSuite = false }) {
       const soloReplacement = await targets[1].evaluate(() => window.__token);
       assert.equal(soloReplacement, rigs[1].token);
       assert.equal(await page.evaluate(() => navigator.clipboard.readText()), originalMessage, 'solo browser recovery does not secretly rewrite an agent command');
+      if (repeatWaiting) {
+        await page.evaluate(() => { window.__originalAgent = window.__relay.sockets.at(-1); });
+        await page.clock.fastForward(61_000);
+        await page.waitForFunction(() => document.getElementById('connectBtn').textContent.includes('Waiting') || document.getElementById('mcpBtn').textContent.includes('Waiting'));
+        await connect.click();
+        await page.evaluate(() => window.__relay.call('get_context'));
+        assert.equal(await page.evaluate(() => window.__relay.sockets.at(-1) === window.__originalAgent), true, 'copying while Waiting reuses the old Producer connection');
+      }
       await page.locator('#modeSeg [data-v="guest"]').click();
       assert.match(await page.locator('#connectBtn').innerText(), /^Copy connect message(?:\nslower)?$/, 'switching to guest after solo replacement requires a fresh agent handoff');
       await openTarget(connect); await page.evaluate(() => window.__relay.call('get_context'));
@@ -82,7 +91,7 @@ export async function run({ browser, base, paceNextSuite = false }) {
       assert.ok(rigs.slice(0, 2).every(r => r.queue.items.length === 0));
       assert.equal(browserPushes.length, 0, 'unstarted solo and guest queues never grant browser projection');
       await connect.click();
-      checks.push(`${kind}: Stop and solo Retry before Start require a fresh guest agent/target handoff and deliver one guest question through actual target MCP/relay`);
+      checks.push(`${kind}${repeatWaiting ? ' after Waiting copy and original agent resumption' : ''}: Stop and solo Retry before Start require a fresh guest agent/target handoff and deliver one guest question through actual target MCP/relay`);
     } finally {
       for (const r of rigs) r.link.disconnect();
       for (const p of context.pages()) await p.evaluate(async () => { for (const { audio, stream } of window.fixtureAudio ?? []) { stream.getTracks().forEach(t => t.stop()); await audio.close(); } }).catch(() => {}); // A target may have closed during Disconnect; continue closing the remaining owned fixtures.
