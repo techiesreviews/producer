@@ -18,7 +18,7 @@ import { installTooltip } from "./ui/tooltip.mjs";
 import { AGENT_WAYS, LOCK_TIP, mcpLine, NO_MCP_TIP, TEST_TIP } from "./agent-ways.mjs";
 import { connectMessage } from "./agent-message.mjs";
 import { createShowPlan } from "./showplan.mjs";
-import { createPrompterLink, PROMPTER_ORIGIN } from "./prompter-link.mjs";
+import { createPrompterLink, PROMPTER_ORIGIN, prompterAsks, prompterSwitchView } from "./prompter-link.mjs";
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
@@ -87,7 +87,6 @@ const messageBox = document.getElementById("agentMessage");
 const prompterSw = document.getElementById("prompterSw");
 const prompterSwTrack = prompterSw.querySelector(".switch__track");
 const prompterSay = document.getElementById("prompterSay");
-const PROMPTER_SW = "Show questions on my Prompter too";
 // The switch's own on/off (TOOLS-464): kept here, because while the tab waits for a click (blocked or held) the control
 // is a plain "Open my Prompter" button with no checked state.
 let prompterOn = prompterSw.getAttribute("aria-checked") === "true";
@@ -188,50 +187,30 @@ function renderAgent({ state, failed, test, passed }) {
   renderPrompterSw(state, withPrompter);
 }
 
-// The Prompter switch shows its link on itself: a breathing dot while the tab opens and waits for the agent, a steady
-// one once the agent is linked there, the reason in its tip. It changes only while no agent is connecting or connected
-// (the copied line was made with it or without it); a tab the browser blocked opens from a click on it.
-const PROMPTER_TIPS = {
-  fetching: "Getting your Prompter ready…",
-  opened: "Opening your Prompter…",
-  waiting: "Your Prompter is open. Waiting for your agent to link to it.",
-  on: "Your agent is linked to your Prompter: your questions show there too.",
-  elsewhere: "Your Prompter is linked in another of its tabs.",
-  failed: "Your Prompter could not be reached. Your questions show here only.",
-  stopped: "Your Prompter is disconnected. Retry to link it again.",
-  blocked: "Your browser blocked the Prompter tab. Click to open it.",
-  held: "Copy the message first, then click to open your Prompter.",
-  ended: "Your Prompter tab disconnected. Your questions show here only.",
-};
-/** The link's turns a screen reader hears on #prompterSay; the steps on the way there stay quiet. */
-const PROMPTER_SAID = ["on", "elsewhere", "failed", "stopped", "blocked", "held", "ended"];
+// The Prompter switch shows its link on itself: its words, roles and marks come from prompterSwitchView
+// (prompter-link.mjs); this draws them. It changes only while no agent is connecting or connected (the copied line was
+// made with it or without it); a tab the browser blocked opens from a click on it.
 let prompterSaid = "off";
-/** The tab waits for a click on the control (the browser blocked it, or the copy failed). */
-const prompterAsks = () => ["blocked", "held", "failed", "stopped"].includes(prompter.view().state);
 function renderPrompterSw(agentState, on) {
   const { state } = prompter.view();
-  const asks = prompterAsks();
+  const view = prompterSwitchView({ state, agentState, on });
   // Recovery must remain clickable beneath the connection button whose tooltip was already open.
-  if (asks && state !== prompterSaid) tooltip.hide();
-  const locked = agentState !== "off" && !asks;
-  if (locked) prompterSw.setAttribute("aria-disabled", "true"); else prompterSw.removeAttribute("aria-disabled");
+  if (view.asks && state !== prompterSaid) tooltip.hide();
+  if (view.locked) prompterSw.setAttribute("aria-disabled", "true"); else prompterSw.removeAttribute("aria-disabled");
   // While it asks, it is a plain button that opens the tab, not a switch that is on.
-  prompterSw.setAttribute("role", asks ? "button" : "switch");
-  if (asks) prompterSw.removeAttribute("aria-checked"); else prompterSw.setAttribute("aria-checked", String(on));
-  const idle = on ? "On: connecting also opens your Prompter, linked, and your agent shows its questions there." : "Off: your agent shows its questions here only.";
-  const tip = `${PROMPTER_TIPS[state] ?? idle}${locked ? " Disconnect first to change it." : ""}`;
-  const busy = state === "fetching" || state === "opened" || state === "waiting";
-  const mark = busy ? [" ", dot("think")] : state === "on" ? [" ", dot("ok")] : [];
+  prompterSw.setAttribute("role", view.role);
+  if (view.checked === null) prompterSw.removeAttribute("aria-checked"); else prompterSw.setAttribute("aria-checked", String(view.checked));
   // A button that opens the tab looks like the buttons beside it and draws no switch track: an off switch there would
   // read as the wrong control.
-  prompterSw.classList.toggle("tb", asks);
-  prompterSw.classList.toggle("switch", !asks);
-  prompterSw.classList.toggle("switch--wrap", !asks);
-  label(prompterSw, null, tip, ...(asks ? [] : [prompterSwTrack]), asks ? (["failed", "stopped"].includes(state) ? "Retry my Prompter" : "Open my Prompter") : PROMPTER_SW, ...mark);
+  prompterSw.classList.toggle("tb", view.asks);
+  prompterSw.classList.toggle("switch", !view.asks);
+  prompterSw.classList.toggle("switch--wrap", !view.asks);
+  const mark = view.mark ? [" ", dot(view.mark)] : [];
+  label(prompterSw, null, view.tip, ...(view.asks ? [] : [prompterSwTrack]), view.text, ...mark);
   // The control's words change without focus, so a screen reader hears the link's turns on the hidden line, once each.
   if (state !== prompterSaid) {
     prompterSaid = state;
-    prompterSay.textContent = PROMPTER_SAID.includes(state) ? PROMPTER_TIPS[state] : "";
+    prompterSay.textContent = view.said;
   }
 }
 
@@ -261,7 +240,7 @@ const prompter = createPrompterLink({
 // Only the tab it opened, at the Prompter's address, is heard (prompter.heard checks both).
 addEventListener("message", (e) => prompter.heard(e));
 prompterSw.addEventListener("click", async () => {
-  if (prompterAsks()) {
+  if (prompterAsks(prompter.view().state)) {
     // Guest delivery belongs to the agent: a new target token needs the complete copied connection handoff.
     if (!solo && ['failed', 'stopped'].includes(prompter.view().state)) {
       const kind = way ?? 'paste';
