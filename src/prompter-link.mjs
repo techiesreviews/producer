@@ -14,6 +14,55 @@ export const PROMPTER_ORIGIN = "https://prompter.techies.tools";
 /** The messages between this page and the Prompter tab it opened. */
 export const PROMPTER_MESSAGES = { ready: "prompter:ready", token: "prompter:token", link: "prompter:link", disconnect: "prompter:disconnect" };
 
+/** The switch's own words: the setting, and the reasons it shows on itself, in the host's words. */
+export const PROMPTER_SW = "Show questions on my Prompter too";
+export const PROMPTER_TIPS = {
+  fetching: "Getting your Prompter ready…",
+  opened: "Opening your Prompter…",
+  waiting: "Your Prompter is open. Waiting for your agent to link to it.",
+  on: "Your agent is linked to your Prompter: your questions show there too.",
+  elsewhere: "Your Prompter is linked in another of its tabs.",
+  failed: "Your Prompter could not be reached. Your questions show here only.",
+  stopped: "Your Prompter is disconnected. Retry to link it again.",
+  blocked: "Your browser blocked the Prompter tab. Click to open it.",
+  held: "Copy the message first, then click to open your Prompter.",
+  ended: "Your Prompter tab disconnected. Your questions show here only.",
+};
+/** The link's turns a screen reader hears on #prompterSay; the steps on the way there stay quiet. */
+export const PROMPTER_SAID = ["on", "elsewhere", "failed", "stopped", "blocked", "held", "ended"];
+const PROMPTER_IDLE_ON = "On: connecting also opens your Prompter, linked, and your agent shows its questions there.";
+const PROMPTER_IDLE_OFF = "Off: your agent shows its questions here only.";
+/** The tab waits for a click on the control (the browser blocked it, or the copy failed). */
+const ASKS = ["blocked", "held", "failed", "stopped"];
+/** The states that draw a breathing dot while the tab opens and waits for the agent. */
+const BUSY = ["fetching", "opened", "waiting"];
+
+/** Whether the tab waits for a click on the control. */
+export function prompterAsks(state) {
+  return ASKS.includes(state);
+}
+
+/**
+ * What the Prompter switch shows for one link state, as plain data: the page draws it, so nothing here touches the page.
+ * `state` is prompter.view().state, `agentState` the agent's, and `on` the switch's own setting.
+ * `asks`: the tab waits for a click on the control; `locked`: an agent is connecting or connected, so the switch cannot
+ * change (recovery still can); `checked` is null while it asks, because it is a button then, not a switch.
+ */
+export function prompterSwitchView({ state, agentState, on }) {
+  const asks = prompterAsks(state);
+  const locked = agentState !== "off" && !asks;
+  return {
+    asks,
+    locked,
+    role: asks ? "button" : "switch",
+    checked: asks ? null : on,
+    text: asks ? (["failed", "stopped"].includes(state) ? "Retry my Prompter" : "Open my Prompter") : PROMPTER_SW,
+    tip: `${PROMPTER_TIPS[state] ?? (on ? PROMPTER_IDLE_ON : PROMPTER_IDLE_OFF)}${locked ? " Disconnect first to change it." : ""}`,
+    mark: BUSY.includes(state) ? "think" : state === "on" ? "ok" : null,
+    said: PROMPTER_SAID.includes(state) ? PROMPTER_TIPS[state] : "",
+  };
+}
+
 /** A Prompter token, or null: it goes inside single quotes in a shell line, so nothing but its own shape is taken. */
 export function prompterToken(value) {
   return typeof value === "string" && /^tp1-[0-9a-z]{4,12}-[A-Za-z0-9_-]{20,64}$/.test(value) ? value : null;

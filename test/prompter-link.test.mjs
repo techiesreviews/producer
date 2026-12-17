@@ -3,7 +3,7 @@
 // only to that tab, at the Prompter's address, once it says ready. The tab tells its link state back; Disconnect ends it.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createPrompterLink, PROMPTER_MESSAGES, PROMPTER_ORIGIN, PROMPTER_TOKEN_MS, prompterToken } from "../src/prompter-link.mjs";
+import { createPrompterLink, PROMPTER_MESSAGES, PROMPTER_ORIGIN, PROMPTER_SAID, PROMPTER_SW, PROMPTER_TIPS, PROMPTER_TOKEN_MS, prompterAsks, prompterSwitchView, prompterToken } from "../src/prompter-link.mjs";
 
 // A token-shaped stand-in, built from pieces so no file holds one.
 const FAKE = ["tp1", "m0abcdef", "x".repeat(43)].join("-");
@@ -299,4 +299,60 @@ test('Stop retires the target and offers explicit recovery without retaining the
   link.disconnect(); link.open();
   assert.equal(calls.open.length, 1, 'Disconnect cancels pending recovery before it can open');
   assert.equal(link.view().state, 'off');
+});
+
+// The switch's view is plain data: the page draws it, so its words, roles and marks are checked here, away from the DOM.
+test("the Prompter switch keeps its role, checked state, words, mark and said line for every link state", () => {
+  const idleOn = "On: connecting also opens your Prompter, linked, and your agent shows its questions there.";
+  const idleOff = "Off: your agent shows its questions here only.";
+  const rows = [
+    { state: "off", on: false, tip: idleOff },
+    { state: "off", on: true, tip: idleOn },
+    { state: "ready", on: true, tip: idleOn },
+    { state: "fetching", tip: PROMPTER_TIPS.fetching, mark: "think" },
+    { state: "opened", tip: PROMPTER_TIPS.opened, mark: "think" },
+    { state: "waiting", tip: PROMPTER_TIPS.waiting, mark: "think" },
+    { state: "on", tip: PROMPTER_TIPS.on, mark: "ok", said: PROMPTER_TIPS.on },
+    { state: "elsewhere", tip: PROMPTER_TIPS.elsewhere, said: PROMPTER_TIPS.elsewhere },
+    { state: "ended", tip: PROMPTER_TIPS.ended, said: PROMPTER_TIPS.ended },
+    { state: "failed", asks: true, text: "Retry my Prompter", tip: PROMPTER_TIPS.failed, said: PROMPTER_TIPS.failed },
+    { state: "stopped", asks: true, text: "Retry my Prompter", tip: PROMPTER_TIPS.stopped, said: PROMPTER_TIPS.stopped },
+    { state: "blocked", asks: true, text: "Open my Prompter", tip: PROMPTER_TIPS.blocked, said: PROMPTER_TIPS.blocked },
+    { state: "held", asks: true, text: "Open my Prompter", tip: PROMPTER_TIPS.held, said: PROMPTER_TIPS.held },
+  ];
+  for (const row of rows) {
+    const on = row.on ?? true;
+    const view = prompterSwitchView({ state: row.state, agentState: "off", on });
+    const name = `${row.state} (${on ? "on" : "off"})`;
+    assert.equal(view.asks, row.asks ?? false, `${name}: asks`);
+    assert.equal(view.locked, false, `${name}: no agent, so not locked`);
+    assert.equal(view.role, row.asks ? "button" : "switch", `${name}: role`);
+    assert.equal(view.checked, row.asks ? null : on, `${name}: checked`);
+    assert.equal(view.text, row.asks ? row.text : PROMPTER_SW, `${name}: text`);
+    assert.equal(view.tip, row.tip, `${name}: tip`);
+    assert.equal(view.mark, row.mark ?? null, `${name}: mark`);
+    assert.equal(view.said, row.said ?? "", `${name}: said`);
+  }
+});
+
+test("an agent connecting or connected locks the switch, and recovery stays clickable with no lock note", () => {
+  for (const agentState of ["waiting", "on", "elsewhere"]) {
+    const view = prompterSwitchView({ state: "on", agentState, on: true });
+    assert.equal(view.locked, true, `${agentState}: an agent in hand locks the switch`);
+    assert.equal(view.tip, `${PROMPTER_TIPS.on} Disconnect first to change it.`, `${agentState}: the tip says why`);
+  }
+  for (const state of ["blocked", "held", "failed", "stopped"]) {
+    const view = prompterSwitchView({ state, agentState: "on", on: false });
+    assert.equal(view.asks, true, `${state}: it asks for a click`);
+    assert.equal(view.locked, false, `${state}: recovery is clickable beneath a connected agent`);
+    assert.equal(view.tip, PROMPTER_TIPS[state], `${state}: no Disconnect note on a control that asks`);
+  }
+});
+
+test("prompterAsks names exactly the states that wait for a click", () => {
+  const asks = ["blocked", "held", "failed", "stopped"];
+  const states = ["off", "fetching", "ready", "opened", "waiting", "on", "elsewhere", "ended", "failed", "stopped", "blocked", "held"];
+  for (const state of states) assert.equal(prompterAsks(state), asks.includes(state), state);
+  assert.deepEqual(PROMPTER_SAID, ["on", "elsewhere", "failed", "stopped", "blocked", "held", "ended"], "the turns a screen reader hears stay the same");
+  assert.equal(PROMPTER_SW, "Show questions on my Prompter too", "the switch's own words stay the same");
 });
