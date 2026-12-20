@@ -83,6 +83,8 @@ const lightness = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 // a time with its done mark, the guest step's answers, the wide (label beside) or compact (label above) layout, and no
 // word on the screen beyond its labels (no explainer). Leaves "Restream Studio" picked and the guest answer Yes.
 async function checkSetup(page, name, { phone, touch, chip, tabOff, service = true }) {
+  // The page asks this address about Restream after it loads; the words settle once the answer is in.
+  await page.waitForFunction(() => document.querySelector("#chatBtn").textContent.includes("not available yet"));
   const words = (await page.locator("#screen").innerText()).replace(/\s+/g, " ").trim();
   const label = await page.locator("#browserChip").innerText();
   assert.match(label, chip, `${name}: the browser chip names this browser`);
