@@ -3,7 +3,8 @@
 // demo, name nobody real, and the button for it says its state in each case.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { DEMO_SHOW, demoButton } from "../src/demo.mjs";
+import { createChat } from "../src/chat.mjs";
+import { DEMO_LIVE, DEMO_SHOW, demoButton, demoChatButton, playDemoChat } from "../src/demo.mjs";
 import { planText, readLoad } from "../src/agent-load.mjs";
 import { readPlan } from "../src/runorder.mjs";
 
@@ -39,4 +40,34 @@ test("the demo button: ready, asking before it replaces a plan, loaded, off whil
   assert.equal(demoButton({ loaded: false, locked: true, confirm: true }).text, "Load demo show", "a fixed plan is never asked about: the button is simply off");
   assert.equal(demoButton({ loaded: false, locked: true }).off, "The show has started, so the plan stays as it is.");
   assert.equal(demoButton({ loaded: true, locked: true }).state, "ok", "a loaded demo still says so once the show runs");
+});
+
+test("the demo chat plays in order, drops once, comes back, and shows the repeated message once", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const chat = createChat();
+  chat.directState("on");
+  playDemoChat({ onPhase: (phase) => chat.directState(phase), onMessage: (m) => chat.directMessage(m, "0:00", { simulated: true }) });
+  const at = (ms) => { t.mock.timers.tick(ms); const v = chat.view(); return { phase: v.phase, texts: v.messages.map((m) => m.text), open: v.open }; };
+  assert.deepEqual(at(10_000), { phase: "on", texts: ["Good evening everyone", "Did you build this on your own?"], open: 1 });
+  assert.deepEqual(at(6_000), { phase: "reconnecting", texts: ["Good evening everyone", "Did you build this on your own?"], open: 1 }, "the messages stay while the chat is away");
+  assert.deepEqual(at(6_000), { phase: "on", texts: ["Good evening everyone", "Did you build this on your own?"], open: 1 }, "back, and the repeated message is not a second row");
+  const end = at(23_000);
+  assert.equal(end.texts.length, 5);
+  assert.equal(new Set(end.texts).size, 5);
+  assert.equal(end.open, 3);
+});
+
+test("stopping the demo chat stops everything still to come", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const got = [];
+  const stop = playDemoChat({ onPhase: (p) => got.push(p), onMessage: (m) => got.push(m.text) });
+  t.mock.timers.tick(4_000);
+  stop();
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(got, ["Good evening everyone"]);
+});
+
+test("the demo chat always says it is a demo, also while it reconnects, and its viewers are samples", () => {
+  for (const phase of ["on", "reconnecting"]) assert.match(demoChatButton(phase).text, /^Demo chat/);
+  for (const { message } of DEMO_LIVE) if (message) assert.match(message.author, /^Sample viewer \d$/);
 });

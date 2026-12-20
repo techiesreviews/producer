@@ -37,6 +37,33 @@ export const DEMO_CHAT = [
 ];
 
 /**
+ * What the demo chat does once the show clock runs, in ms after Start: viewers write, the link drops for six seconds, and
+ * on its return the last message comes a second time, as Restream can do. It shows once.
+ */
+const REPEATED = { author: "Sample viewer 1", platform: "YouTube", text: "Did you build this on your own?" };
+export const DEMO_LIVE = [
+  { at: 4_000, message: { author: "Sample viewer 3", platform: "Twitch", text: "Good evening everyone" } },
+  { at: 10_000, message: REPEATED },
+  { at: 16_000, phase: "reconnecting" },
+  { at: 22_000, phase: "on" },
+  { at: 22_000, message: REPEATED },
+  { at: 26_000, message: { author: "Sample viewer 4", platform: "YouTube", text: "How long did the first version take?" } },
+  { at: 34_000, message: { author: "Sample viewer 2", platform: "Twitch", text: "Nice, the chat is back" } },
+  { at: 45_000, message: { author: "Sample viewer 3", platform: "Twitch", text: "Will there be a phone version?" } },
+];
+
+/** Plays DEMO_LIVE through the two callbacks. Gives a function that stops what is still to come. */
+export function playDemoChat({ onPhase, onMessage, timers = globalThis }) {
+  const waiting = DEMO_LIVE.map(({ at, phase, message }) => timers.setTimeout(() => (phase ? onPhase(phase) : onMessage(message)), at));
+  return () => { for (const id of waiting) timers.clearTimeout(id); };
+}
+
+/** The chat button while the demo chat is on. */
+export const demoChatButton = (phase) => phase === "reconnecting"
+  ? { text: "Demo chat · reconnecting…", state: "busy", tip: "A made-up drop: the questions and the show clock stay. Press to clear the demo chat.", off: "" }
+  : { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. More write once the show starts. Press to clear the demo chat.", off: "" };
+
+/**
  * The plan step's "Load demo show" for the state it is in. loaded: the demo is in the plan box and has not been edited;
  * locked: the show clock runs, so the plan stays as it is; confirm: the host pressed it over a plan of their own and the
  * second press will replace it. Gives { state, text, tip, off }: off is the reason the button is switched off ("" when
