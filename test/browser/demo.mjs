@@ -362,7 +362,7 @@ export async function run({ browser, base, out }) {
     await page.locator("#runBtn").click();
     await page.clock.fastForward(17_000);
     const rows = page.locator("#chatList > li");
-    assert.equal(await rows.count(), 4, "clear: four demo messages before the drop");
+    assert.deepEqual([(await page.locator("#chatBtn").textContent()).trim(), await rows.count()], ["Demo chat · reconnecting…", 4], "clear: the chat is in its drop, with four messages");
     await page.locator("#chatState button").click();
     const cleared = await page.locator("#chatBtn").textContent();
     assert.doesNotMatch(cleared, /Demo chat/, "clear: the demo chat is off");
