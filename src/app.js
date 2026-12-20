@@ -503,7 +503,9 @@ function renderChatBtn() {
   label(chatBtn, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
   switchOff(chatBtn, said.off);
   const { phase: chatPhase } = viewers.view();
-  done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting");
+  // A short drop does not undo the step; a chat that never connected has not done it yet.
+  const dropped = chatPhase === "reconnecting" && (chatMode === "demo" || restream.view().established);
+  done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting" || dropped);
   const legacy = chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
   const agentOff = legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : "");
   label(chatAgentBtn, chatMode === "agent" ? legacy.state : null, agentOff || (chatMode === "agent" ? legacy.tip : "Your own agent reads chat through its Restream connection. This shares chat with your agent and its provider."), ...(agentOff ? [offMark(), " "] : []), chatMode === "agent" ? legacy.text : "Read through my agent");

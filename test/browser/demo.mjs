@@ -307,6 +307,7 @@ export async function run({ browser, base, out }) {
     assert.deepEqual(await chatNow(), ["Demo chat · simulated", 2, "0:00"], `${name}: at Start the demo chat has its two first messages`);
     await page.clock.fastForward(17_000);
     assert.deepEqual(await chatNow(), ["Demo chat · reconnecting…", 4, "0:17"], `${name}: the chat drops; its messages stay and the show clock runs on`);
+    assert.equal(await page.locator("#sChat").getAttribute("data-done"), "", `${name}: a short drop does not undo the chat step`);
     await shot("chat-reconnecting", true);
     await page.clock.fastForward(6_000);
     assert.deepEqual(await chatNow(), ["Demo chat · simulated", 4, "0:23"], `${name}: it is back, and the repeated message is not a second row`);
@@ -339,6 +340,38 @@ export async function run({ browser, base, out }) {
     assert.deepEqual([...new Set(requests)].sort(), ["/", "/api/agent-token", "/api/restream/configuration"], `${name}: only the page, local Restream availability and the agent's token were requested`);
     assert.deepEqual(problems, [], `${name}: no console errors, no page errors, no CSP violations`);
     ok(`${name}: nothing stored, only the page and the agent's token requested, no errors`);
+    await context.close();
+  }
+
+  // Clearing the demo chat during its made-up drop: nothing it still had planned arrives later (TOOLS-175).
+  {
+    const context = await browser.newContext(ownAddress({ viewport: { width: 1366, height: 900 } }));
+    const page = await context.newPage();
+    const problems = [];
+    page.on("pageerror", (e) => problems.push(e.message));
+    await page.clock.install({ time: new Date("2026-11-10T09:00:00") });
+    await page.addInitScript(standIns);
+    await page.goto(`${base}/`);
+    await page.locator("#demoBtn").click();
+    await page.locator("#micBtn").click();
+    await page.waitForFunction(() => document.querySelector("#micBtn").dataset.state === "ok");
+    await page.locator("#speechBtn").click();
+    await page.waitForFunction(() => document.querySelector("#speechBtn").dataset.state === "ok");
+    await page.locator("#goBtn").click();
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await page.locator("#runBtn").click();
+    await page.clock.fastForward(17_000);
+    const rows = page.locator("#chatList > li");
+    assert.equal(await rows.count(), 4, "clear: four demo messages before the drop");
+    await page.locator("#chatState button").click();
+    const cleared = await page.locator("#chatBtn").textContent();
+    assert.doesNotMatch(cleared, /Demo chat/, "clear: the demo chat is off");
+    assert.equal(await rows.count(), 0, "clear: its messages are gone");
+    await page.clock.fastForward(60_000);
+    assert.deepEqual([await rows.count(), await page.locator("#chatBtn").textContent()], [0, cleared], "clear: no late message or phase brings it back");
+    assert.equal(await page.locator("#clockTime").textContent(), "1:17", "clear: the show clock runs on");
+    assert.deepEqual(problems, [], "clear: no page errors");
+    ok("clearing the demo chat during its drop stops the rest of it; the show runs on");
     await context.close();
   }
 
