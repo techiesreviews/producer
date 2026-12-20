@@ -503,8 +503,8 @@ function renderChatBtn() {
   label(chatBtn, said.state, said.off || said.tip || null, ...(said.off ? [offMark(), " "] : []), ...(said.state === "busy" ? [dot("think"), " "] : []), said.text);
   switchOff(chatBtn, said.off);
   const { phase: chatPhase } = viewers.view();
-  // A short drop does not undo the step; a chat that never connected has not done it yet.
-  const dropped = chatPhase === "reconnecting" && (chatMode === "demo" || restream.view().established);
+  // A short drop or a sign-in refresh does not undo the step; a chat that never connected has not done it yet.
+  const dropped = chatMode === "demo" ? chatPhase === "reconnecting" : ["reconnecting", "connecting"].includes(chatPhase) && restream.view().established;
   done("sChat", streamName() !== "restream" || chatPhase === "on" || chatPhase === "waiting" || dropped);
   const legacy = chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: chatMode === "agent" ? viewers.view() : { phase: "off" }, name });
   const agentOff = legacy.off || (chatMode === "direct" && !["off", "failed"].includes(restream.view().phase) ? "Disconnect Restream first." : "");
