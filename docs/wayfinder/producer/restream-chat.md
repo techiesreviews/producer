@@ -86,6 +86,8 @@ light and dark. It proves manual question use and timer operation with AI discon
 real captures, contact sheets and measured layout findings for `kit ux`.
 
 Load demo show includes generic simulated viewer messages. The control names the simulation. It never signs in.
+After Start, more made-up viewers write during the first 45 seconds and the chat drops once for six seconds.
+Clearing the demo chat stops the rest.
 The demo has no episode, client payload or account details. Its simulated rows have separate identities and
 are removed when either real source is chosen. Genuine show history is retained through that transition.
 
