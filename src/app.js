@@ -9,7 +9,7 @@ import { CUE, readReport } from "./protocol.mjs";
 import { chatButton, chatStampOf, createChat } from "./chat.mjs";
 import { createCoaching } from "./coaching.mjs";
 import { createRestreamLink, restreamButton } from "./restream-link.mjs";
-import { DEMO_CHAT } from "./demo.mjs";
+import { DEMO_CHAT, demoChatButton, playDemoChat } from "./demo.mjs";
 import { createCues } from "./cues.mjs";
 import { createQuestions, isThinking, suggestButton, THINK_MS, thinkLight, turnsText } from "./questions.mjs";
 import { findQuestions, markWords } from "./find.mjs";
@@ -452,6 +452,7 @@ const viewers = createChat({ onChange: () => { renderChatBtn(); renderChat(); } 
 const chatAgentBtn = $("chatAgentBtn");
 const chatAiSw = $("chatAiSw");
 let chatMode = "direct";
+let stopDemoChat = () => {};
 const restream = createRestreamLink({
   origin: location.origin,
   open: () => window.open("about:blank", "_blank", "popup,width=520,height=720"),
@@ -519,7 +520,7 @@ function renderChatBtn() {
 }
 
 function chatControl(inPanel = false) {
-  if (chatMode === "demo") return { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. Press to clear the demo chat.", off: "" };
+  if (chatMode === "demo") return demoChatButton(viewers.view().phase);
   if (chatMode === "agent" && (inPanel || !["off", "failed"].includes(viewers.view().phase))) return chatButton({ stream: streamName(), agent: agent.view().state, canRequest: agent.canSend(CUE.chat), chat: viewers.view(), name: AGENT_WAYS[agentKey()].name, inPanel: true });
   return restreamButton({ stream: streamName(), link: restream.view() });
 }
@@ -562,6 +563,7 @@ chatAiSw.addEventListener("click", () => {
 
 /** The chat goes off: a request the agent has not picked up yet is taken back, so it never hears one the page then refuses. */
 function chatOff(keep = false) {
+  stopDemoChat();
   void restream.disconnect();
   viewers.disconnect({ clear: !keep });
   chatMode = "direct";
@@ -816,6 +818,15 @@ function lockPlan(now) {
   renderLoad();
   renderDemo();
   lockMode();
+  if (chatMode === "demo") startDemoChat();
+}
+
+function startDemoChat() {
+  const shown = () => { renderChatBtn(); renderChat(); renderCard(); };
+  stopDemoChat = playDemoChat({
+    onPhase: (phase) => { viewers.directState(phase); shown(); },
+    onMessage: (message) => { viewers.directMessage(message, chatStamp, { simulated: true }); shown(); },
+  });
 }
 
 // The show type stays as it is once the show clock runs: the other choice is switched off with its reason.

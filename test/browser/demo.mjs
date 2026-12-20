@@ -302,7 +302,18 @@ export async function run({ browser, base, out }) {
     const fixed = await page.locator("#planIn").inputValue();
     assert.equal((await page.evaluate((s) => window.__relay.call("load_show", s), AGENT_SHOW)).error, "The show has started, so the plan stays as it is.", `${name}: the agent's show is refused once the clock runs`);
     assert.deepEqual([await page.locator("#planIn").inputValue(), await page.locator("#planIn").evaluate((el) => el.readOnly)], [fixed, true], `${name}: the started show's plan stays as it is`);
-    await page.clock.fastForward(150_000);
+    // The demo chat plays on: more viewers, a drop, and a repeated message that shows once (TOOLS-175).
+    const chatNow = () => page.evaluate(() => [document.querySelector("#chatBtn").textContent.trim(), document.querySelectorAll("#chatList > li").length, document.querySelector("#clockTime").textContent]);
+    assert.deepEqual(await chatNow(), ["Demo chat · simulated", 2, "0:00"], `${name}: at Start the demo chat has its two first messages`);
+    await page.clock.fastForward(17_000);
+    assert.deepEqual(await chatNow(), ["Demo chat · reconnecting…", 4, "0:17"], `${name}: the chat drops; its messages stay and the show clock runs on`);
+    await shot("chat-reconnecting", true);
+    await page.clock.fastForward(6_000);
+    assert.deepEqual(await chatNow(), ["Demo chat · simulated", 4, "0:23"], `${name}: it is back, and the repeated message is not a second row`);
+    await page.clock.fastForward(27_000);
+    assert.deepEqual(await chatNow(), ["Demo chat · simulated", 7, "0:50"], `${name}: the last viewers wrote too`);
+    ok(`${name}: the demo chat fills up during the show, drops once and comes back without doubles`);
+    await page.clock.fastForward(100_000);
     await press(page.locator("#askedBtn")); // Q1
     assert.equal(await text("#qMain"), "What did the very first version do?", `${name}: Asked moves the card to the demo's second question`);
     await press(page.locator("#skipBtn")); // Q2

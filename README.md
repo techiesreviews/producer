@@ -80,6 +80,8 @@ The current account's Creator Studio app must not be reused. Its broader permiss
   the viewer questions in the report until the page closes.
 - Wave.video, OBS and Other keep the control switched off with the Restream-only reason in its tooltip.
 - Load demo show includes made-up viewer messages. The control says **Demo chat · simulated**. No sign-in or AI is used.
+  After Start, more made-up viewers write during the first 45 seconds. The chat also drops for six seconds and
+  reconnects, so you can check that questions and the show clock stay and that a repeated message shows once.
   Leaving demo chat clears simulated viewers before either real source starts.
 
 Credentials and chat live only in memory. There is no browser session or local storage, server token store,
