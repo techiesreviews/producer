@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakeTimers } from "./fakes.mjs";
-import { createShowPhase, endingAgent, TICK_MS } from "../src/showphase.mjs";
+import { createShowPhase, endingAgent, losesOnLeave, TICK_MS } from "../src/showphase.mjs";
 
 function make() {
   const now = { t: 0 };
@@ -132,4 +132,21 @@ test("an engine that fails while the host is on the setup screen ends the visit:
   assert.equal(phase.end(), false, "End & report is not in reach then");
   assert.equal(phase.open(), true, "Open producer screen again");
   assert.equal(phase.ticking(), true);
+});
+
+test("leaving the page loses a running show and an end report that is not saved, and nothing else (TOOLS-660)", () => {
+  const { phase } = make();
+  const loses = (report = "", saved = "") => losesOnLeave({ phase, report, saved });
+  assert.equal(loses(), false, "the setup before a show");
+  phase.open();
+  assert.equal(loses(), true, "live");
+  phase.away();
+  assert.equal(loses(), true, "the setup while the show runs");
+  phase.back();
+  assert.equal(loses(), false, "an engine failed: no show runs");
+  phase.open();
+  phase.end();
+  assert.equal(loses("report"), true, "not saved");
+  assert.equal(loses("report", "report"), false, "saved");
+  assert.equal(loses("report with the agent's part", "report"), true, "changed after the save");
 });

@@ -150,7 +150,7 @@ no preview and adds no source host to its connection policy.
 
 The agent's existing `load_show` accepts optional `sources`: a list of `{ part, title, url, summary, why }`,
 where `part` counts from 1. `get_context` returns the cards. Their `Source:` lines survive copying the plan
-box into a local text file and pasting it into a fresh tab. Closing or reloading Producer still loses the show;
-keep that file yourself. This adds no server storage, automatic reload, new service or microphone permission.
+box into a local text file and pasting it into a fresh tab. Closing or reloading Producer still loses the show
+(the browser asks first while a show runs or its report is not saved); keep that file yourself. This adds no server storage, automatic reload, new service or microphone permission.
 Listening remains a separate choice, using the existing setup and the host's own agent. Manual timer checks
 do not establish that an agent listened to or understood real audio.

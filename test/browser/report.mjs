@@ -430,6 +430,39 @@ export async function run({ browser, base, out }) {
     ok("the agent disconnects while the report waits: its parts say so; a show never started reads not run");
     await context.close();
   }
+  {
+    // TOOLS-660: leaving the page loses the show and its report, so the browser asks first, and only then.
+    const context = await browser.newContext(ownAddress(VIEWS[0]));
+    const page = await context.newPage();
+    await page.addInitScript(standIns);
+    await page.goto(`${base}/`);
+    const asks = () => page.evaluate(() => !dispatchEvent(new Event("beforeunload", { cancelable: true })));
+    await page.locator('#modeSeg [data-v="guest"]').click();
+    assert.equal(await asks(), false, "the setup before a show: nothing to lose");
+    await openScreen(page, (l) => l.click(), { agent: true });
+    assert.equal(await asks(), true, "a running show");
+    await page.locator("#backBtn").click();
+    assert.equal(await asks(), true, "the setup while the show runs");
+    const asked = new Promise((resolve) => page.once("dialog", async (dialog) => {
+      await dialog.dismiss();
+      resolve(dialog.type());
+    }));
+    await page.evaluate(() => { location.reload(); });
+    assert.equal(await asked, "beforeunload", "a real reload asks");
+    assert.equal(await page.locator("#goBtn").textContent(), "Back to producer screen", "staying keeps the show");
+    await page.locator("#endBtn").click();
+    assert.equal(await asks(), true, "a report that is not saved");
+    await page.locator("#saveBtn").click();
+    await page.waitForFunction(() => document.querySelector("#saveBtn").textContent.startsWith("Saved ✓"));
+    assert.equal(await asks(), false, "the saved report holds what the screen shows");
+    await page.evaluate((r) => window.__relay.call("post_report", r), REPORT);
+    assert.equal(await asks(), true, "the agent's report came after the save");
+    await page.locator("#saveBtn").click();
+    await page.waitForFunction(() => document.querySelector("#saveBtn").textContent.startsWith("Saved ✓"));
+    assert.equal(await asks(), false, "saved again");
+    ok("reloading or closing asks first while a show runs or its report is not saved, and never otherwise");
+    await context.close();
+  }
 
   return { checks, screenshots };
 }
