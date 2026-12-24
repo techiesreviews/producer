@@ -20,7 +20,7 @@ import { connectMessage } from "./agent-message.mjs";
 import { createShowPlan } from "./showplan.mjs";
 import { createPrompterLink, PROMPTER_ORIGIN, prompterAsks, prompterSwitchView } from "./prompter-link.mjs";
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
-import { createShowPhase, endingAgent } from "./showphase.mjs";
+import { createShowPhase, endingAgent, losesOnLeave } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
 
 const tooltip = installTooltip();
@@ -1639,8 +1639,8 @@ const copyBtn = $("copyBtn");
 const saveBtn = $("saveBtn");
 const SAVE_TIP = saveBtn.dataset.tip;
 /** at: when the show ended (null before); run: the run order's view then; agent: { phase, name, reason?, report? };
- * asked: the end cue reached the agent; md: the report as last shown. */
-const ending = { at: null, run: null, agent: { phase: "off", name: "", reason: "" }, asked: false, timer: 0, md: "", copyTimer: 0 };
+ * asked: the end cue reached the agent; md: the report as last shown; saved: the report as last saved to a file. */
+const ending = { at: null, run: null, agent: { phase: "off", name: "", reason: "" }, asked: false, timer: 0, md: "", saved: "", copyTimer: 0 };
 
 endBtn.addEventListener("click", () => {
   if (!phase.running()) return; // from the producer screen, or the setup while the show runs
@@ -1782,6 +1782,7 @@ function resetSave() {
 }
 /** Saved, unless the report changed while the file was being written (the agent's report came meanwhile). */
 function saved(file, text) {
+  ending.saved = text;
   if (text !== ending.md) return resetSave();
   label(saveBtn, "ok", "Saved on your computer. Nothing is kept anywhere else.", `Saved ✓ · ${file}`);
   saveBtn.className = "tb tb--big";
@@ -1818,4 +1819,8 @@ saveBtn.addEventListener("click", async () => {
   } catch {
     label(saveBtn, "error", "The file could not be written. Press again to pick another place.", "Not saved · try again");
   }
+});
+
+addEventListener("beforeunload", (event) => {
+  if (losesOnLeave({ phase, report: ending.md, saved: ending.saved })) event.preventDefault();
 });

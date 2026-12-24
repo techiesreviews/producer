@@ -63,3 +63,9 @@ export function endingAgent({ asked, link, name }) {
   if (asked) return { phase: "waiting", name };
   return { phase: "off", name, reason: link === "elsewhere" ? "Your agent is connected in another tab." : "No agent was connected when the show ended." };
 }
+
+/**
+ * Whether leaving the page (reload, close, another address) loses something: a running show, or an end report whose
+ * words are not in a saved file. Nothing is stored (docs/adr/0001), so the browser asks first.
+ */
+export const losesOnLeave = ({ phase, report, saved }) => phase.running() || (phase.view() === "ended" && report !== saved);
