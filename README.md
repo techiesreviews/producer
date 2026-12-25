@@ -16,6 +16,8 @@ Solo coaching stays quiet by default: the card shows only a useful follow-up, mi
 
 ## Privacy: what is kept, and where
 
+The short version for hosts, what is stored and never stored, and the proof for each rule are in [docs/privacy.md](docs/privacy.md).
+
 - By default the sound never leaves the computer. The microphone, and the studio tab's sound if the host shares it, are on from the Sound step, for the level meters only; they are turned into text (inside the browser) only after "Open producer screen", and the listening sign shows while that happens. It is never recorded or sent. Stop ends the microphone and the shared tab at once. The page never plays a sound.
 - One exception, and only if the host picks it: the speech step's second way, "Browser service · audio goes to Google". It is the browser's own speech service (the Web Speech API), and the browser sends the microphone's sound to the company behind it to turn it into text.
 - The choice carries that warning on itself, and the listening sign reads "browser service" while it is used. This page sends nothing itself and stores nothing of it; what the company keeps is its own policy, not ours.
