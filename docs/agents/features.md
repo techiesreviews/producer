@@ -113,7 +113,7 @@ Each entry:
 ### F-setup-15 Tablet screen: a touch second screen
 - Try: On the computer press Pair a tablet and read the code. On a tablet open the same address, press Use as second screen, type the code and press Join. Open the producer screen on the computer, then touch Start, Asked, Skip, a question below the card, Slow down, Stop and End & report on the tablet. Turn the tablet's wifi off and on. Press the Computer button twice.
 - Good: As the mock-up's tablet frames: one large code field, Join and Scan code (switched off until it is built); then the card, the run order, the clock and the listening sign, with every button at least 48px. A touch shows on both screens within a second. The code goes once it is used; a wrong or old code says so on Join. Without a network both sides say so on their button, every control on the tablet rests with its reason, and it comes back by itself. When the tablet disconnects or closes its page, the computer says "Pairing ended · pair again". End and Disconnect ask for a second press. Listen again and the viewer chat stay on the computer.
-- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/pair-protocol.mjs`, `src/pair-room.mjs`, `src/pair-link.mjs`, `src/tablet-host.mjs`, `src/tablet-screen.mjs`
+- Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/pair-protocol.mjs`, `src/pair-room.mjs`, `src/pair-link.mjs`, `src/tablet-host.mjs`, `src/tablet-screen.mjs`, `src/ui/rows.mjs`
 - Phone: yes
 - Spec: `test/browser/tablet.mjs`
 - Steps: none yet (it needs two browsers; the spec's own screenshots show each screen)

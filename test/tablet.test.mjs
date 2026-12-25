@@ -234,7 +234,7 @@ test("the sender: a change goes at once, more changes travel as one, and the sam
   assert.deepEqual(sent, [1, 3, 4, 4], "a tablet that comes back gets all of it");
 });
 
-test("a text that is too long is cut with a mark, never halfway a two-part character", () => {
+test("a text that is too long is cut with a mark, never through a two-part character", () => {
   for (const [max, args] of [[600, []], [120, [120]]]) {
     const cut = tabletText(`${"x".repeat(max - 2)}😀tail`, ...args);
     assert.equal(cut, `${"x".repeat(max - 2)}…`);

@@ -1,5 +1,6 @@
 // The tablet's half of the tablet screen (TOOLS-173): draws what the computer sends into #pad and turns touches into taps.
 // It holds no show of its own: when the tab closes, everything on it is gone.
+import { keepRowFocus } from "./ui/rows.mjs";
 
 /** The computer's clock went quiet this long while the show runs (a hidden tab is slowed down): ask it to look again. */
 export const TABLET_QUIET_MS = 1_500;
@@ -9,8 +10,8 @@ export const TABLET_SURE_MS = 4_000;
 const TABLET_BUSY_MS = 1_500;
 const AWAY = "Your computer is not connected right now.";
 
-/** `$` finds an element by id; send(tap) returns whether it went out; leave() disconnects. */
-export function createTabletScreen({ $, send, leave, timers = globalThis }) {
+/** `$` finds an element by id; `tooltip` is the page's one; send(tap) returns whether it went out; leave() disconnects. */
+export function createTabletScreen({ $, tooltip, send, leave, timers = globalThis }) {
   const pad = $("pad");
   let screen = null;
   let linked = false;
@@ -50,13 +51,17 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     });
   }
   const offMark = () => Object.assign(node("span", "off-mark", "i"), { ariaHidden: "true", dir: "ltr" }); // its own direction: a Hebrew question keeps its own
+  /** Switches a control off with its reason, or on again. A tooltip open on it follows. */
+  function because(el, reason) {
+    if ((el.dataset.tip ?? "") === reason) return;
+    if (reason) { el.setAttribute("aria-disabled", "true"); el.dataset.tip = reason; } else { el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); }
+    if (el.getAttribute("aria-describedby") === "tip") { if (reason) tooltip.show(el); else tooltip.hide(); }
+  }
   /** Without the computer a control rests, with the round "i" and the reason; with it, it is ready again. */
   function rests(el, place = el) {
     const mark = place.querySelector(".off-mark");
-    if (linked) { mark?.remove(); el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); return; }
-    if (!mark) place.prepend(offMark());
-    el.setAttribute("aria-disabled", "true");
-    el.dataset.tip = AWAY;
+    if (linked) mark?.remove(); else if (!mark) place.prepend(offMark());
+    because(el, linked ? "" : AWAY);
   }
   /** A button as the computer has it: its words, and switched off with the reason. */
   function button(el, { text, off = "" }, className) {
@@ -65,7 +70,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
       el.replaceChildren(...(reason ? [offMark(), " "] : []), text);
-      if (reason) { el.setAttribute("aria-disabled", "true"); el.dataset.tip = reason; } else { el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); }
+      because(el, reason);
     }
     if (className && el.className !== className) el.className = className;
   }
@@ -84,17 +89,18 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     const alts = JSON.stringify(card.alts);
     if (alts !== drawn.alts) {
       drawn.alts = alts;
-      const focused = [...$("padAlts").children].indexOf(document.activeElement);
+      const refocus = keepRowFocus($("padAlts"), $("padAsked"));
       $("padAlts").replaceChildren(...card.alts.map((alt) => {
         const row = node("button", "alt");
         row.type = "button";
+        row.dataset.act = alt.act;
         row.append(Object.assign(node("span", "alt__q", alt.text), { dir: "auto" }));
         row.append(alt.chip ? node("span", alt.chip.accent ? "chip chip--accent" : "chip", alt.chip.text) : node("span", "tb tb--primary alt__use", "Use"));
         if (alt.why) row.append(Object.assign(node("span", "alt__why", alt.why), { dir: "auto" }));
         row.addEventListener("click", () => tap(row, { do: "alt", act: alt.act, text: alt.text }));
         return row;
       }));
-      if (focused >= 0) ($("padAlts").children[focused] ?? $("padAlts").lastElementChild ?? $("padAsked")).focus(); // as on the computer
+      refocus();
     }
     for (const row of $("padAlts").children) rests(row, row.firstChild); // the rows stay, and with them the focus
     $("padFoot").hidden = !agent;
@@ -166,7 +172,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     rests($("padEnd"));
   }
 
-  /** Draws, and when that hides what had the focus (the waiting text, End, Stop), the focus goes to the new screen's title. */
+  /** Draws, and when that hides or removes what had the focus (the waiting text, End, Stop), the focus goes to the new screen's title. */
   function draw() {
     const held = document.activeElement;
     paint();
