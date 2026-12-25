@@ -9,7 +9,8 @@ const TABLET_NAME_MAX = 120;
 
 function tabletText(text, max = TABLET_TEXT_MAX) {
   const clean = String(text ?? "").replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+  if (clean.length <= max) return clean;
+  return `${clean.slice(0, max - 1).replace(/[\uD800-\uDBFF]$/, "")}…`; // never half an emoji
 }
 /** What a card is known by, short enough for a tap. It comes back as it went, so it is never cleaned up. */
 export const tabletKey = (key) => (key ?? "").slice(0, TABLET_TEXT_MAX);

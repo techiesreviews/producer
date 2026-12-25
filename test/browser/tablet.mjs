@@ -126,6 +126,7 @@ export async function run({ browser, base, out }) {
       for (const id of ["micBtn", "tabBtn", "speechBtn"]) await ready(id);
       await computer.locator("#goBtn").click();
       await words(tablet, "padMain", "How did you price it?");
+      assert.equal(await tablet.evaluate(() => document.activeElement.id), "padTitle", `${name}: the focus goes along to the show`);
       await words(tablet, "padPart", "Start");
       await tap("padPart");
       await words(computer, "runBtn", "Next part");
@@ -169,12 +170,12 @@ export async function run({ browser, base, out }) {
       await words(tablet, "padLinkText", "Reconnecting");
       await words(computer, "pairBtn", "Tablet is away");
       assert.equal(await tablet.locator("#padAsked").getAttribute("aria-disabled"), "true", `${name}: no taps without the computer`);
-      const resting = await tablet.locator("#padAlts .alt, #padSlow").evaluateAll((all) => all.map((el) => [el.getAttribute("aria-disabled"), el.dataset.tip, el.querySelectorAll(".off-mark").length]));
+      const resting = await tablet.locator("#padAlts .alt, #padSlow, #padEnd").evaluateAll((all) => all.map((el) => [el.getAttribute("aria-disabled"), el.dataset.tip, el.querySelectorAll(".off-mark").length]));
       assert.ok(resting.length > 1);
-      for (const one of resting) assert.deepEqual(one, ["true", "Your computer is not connected right now.", 1], `${name}: the rows and Slow down rest too, and say why`);
+      for (const one of resting) assert.deepEqual(one, ["true", "Your computer is not connected right now.", 1], `${name}: the rows, Slow down and End rest too, and say why`);
       await words(tablet, "padLinkText", "Computer");
       await tablet.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
-      assert.equal(await tablet.locator("#pad .off-mark, #pad .alt[aria-disabled], #padSlow[aria-disabled]").evaluateAll((all) => all.filter((el) => !el.closest("#padSuggest")).length), 0, `${name}: and everything is ready again`);
+      assert.equal(await tablet.locator("#pad .off-mark, #pad .alt[aria-disabled], #padSlow[aria-disabled], #padEnd[aria-disabled], #padEnd .off-mark").evaluateAll((all) => all.filter((el) => !el.closest("#padSuggest")).length), 0, `${name}: and everything is ready again`);
 
       // The end asks twice, and the report stays on the computer.
       await tap("padEnd");
@@ -230,6 +231,12 @@ async function longWords({ browser, base, out, screenshots }) {
     await pad.page.screenshot({ path: file });
     screenshots.push(file);
     assert.deepEqual(await pad.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll("#pad *, .top *")].filter((el) => el.checkVisibility() && !el.closest(".sr") && el.getBoundingClientRect().right > innerWidth + 1).map((el) => el.id || el.className)]), [true, []], "long words: nothing sticks out sideways");
+    const rtl = () => pad.page.locator("#padAlts .alt__q").filter({ hasText: "מה למדת" }).evaluate((el) => [getComputedStyle(el).direction, el.querySelectorAll(".off-mark").length]);
+    assert.deepEqual(await rtl(), ["rtl", 0]);
+    await pad.drop();
+    await words(pad.page, "padLinkText", "Reconnecting");
+    assert.deepEqual(await rtl(), ["rtl", 1], "a resting Hebrew question keeps its direction");
+    await pad.page.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
     await pad.page.locator("#padAsked").tap();
     await words(pad.page, "padMain", "מה למדת");
     await words(desk.page, "qMain", "מה למדת");

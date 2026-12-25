@@ -26,7 +26,7 @@ What Producer keeps, what it never keeps, and the check behind each rule (TOOLS-
 | --- | --- | --- |
 | Your browser | The speech model, about 81 MB. It holds no words of yours. | Until you clear this site's data |
 | Our server | A note per connection to your agent: when it began, when it ends, whether you ended it, and the agent's name and version. It is filed under a scrambled code. | Up to 8 hours and a minute |
-| Our server, only if you pair a tablet | A note per pairing: when it began, when it ends, and a scrambled key for each of the two screens. No code and no words. | Gone when you disconnect. If the internet is away at that moment, it goes once the connection is back, as long as the tab is still open. Otherwise 10 minutes for an unused code, 8 hours for a paired tablet |
+| Our server, only if you pair a tablet | A note per pairing: when it began, when it ends, and a scrambled key for each of the two screens. No code and no words. | Gone when you disconnect. If the internet is away at that moment, it goes once the connection is back, if that is within about five minutes and the tab is still open. Otherwise 10 minutes for an unused code, 8 hours for a paired tablet |
 | Our server's memory | Your internet address with a count of recent requests, so nobody can flood the site. It is never saved to storage. | Until that copy of the server stops. Cloudflare decides when, so there is no fixed time |
 | Your Prompter, if "Show questions on my Prompter too" is on | The Prompter's own short note, the same kind as ours | See the [Prompter](https://github.com/techiesreviews/prompter) |
 
