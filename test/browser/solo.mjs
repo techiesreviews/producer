@@ -151,15 +151,15 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator("#sGuest").isVisible(), false, `${name}: no Guest agreed step on a solo show`);
     assert.equal(await page.locator("#tabSource").isVisible(), false, `${name}: no guest tab to share on a solo show`);
     const labels = await page.locator(".step:not([hidden]) .step__label").allInnerTexts();
-    assert.deepEqual(labels, ["Show type", "I stream with", "AI agent", "Show, points & plan", "Viewer chat", "Sound", "Speech to text"], `${name}: the steps of the solo prototype, in its order`);
-    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7"], `${name}: numbered in order`);
+    assert.deepEqual(labels, ["Show type", "I stream with", "AI agent", "Show, points & plan", "Viewer chat", "Sound", "Speech to text", "Tablet screen"], `${name}: the steps of the solo prototype, in its order`);
+    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7", "8"], `${name}: numbered in order`);
     ok(`${name}: Show type first with Solo show picked; no guest step or guest tab; the steps of the prototype, numbered in order`);
 
     // With a guest brings the guest step and the tab back (numbered again); Solo show takes them away.
     await press(page.locator('#modeSeg [data-v="guest"]'));
     assert.equal(await page.locator("#sGuest").isVisible(), true, `${name}: with a guest, the guest step is back`);
     assert.equal(await text("#planLabel"), "Show, questions & plan", `${name}: and the list is questions`);
-    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7", "8"], `${name}: numbered again`);
+    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7", "8", "9"], `${name}: numbered again`);
     assert.equal(await page.locator("#goBtn").getAttribute("data-tip"), "Answer Guest agreed first.", `${name}: a show with a guest waits for the guest's answer`);
     await press(page.locator('#modeSeg [data-v="solo"]'));
     assert.equal(await page.locator("#sGuest").isVisible(), false, `${name}: Solo show again`);

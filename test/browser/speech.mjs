@@ -603,7 +603,7 @@ export async function run({ playwright, base, dist, out }) {
 
     // The new steps, in order, and the open button switched off with the first missing step as its reason.
     const steps = await page.locator(".step .step__label").allInnerTexts();
-    assert.deepEqual(steps, ["Show type", "I stream with", "AI agent", "Show, questions & plan", "Guest agreed", "Viewer chat", "Sound", "Speech to text"], "the steps that exist, in order (a show with a guest)");
+    assert.deepEqual(steps, ["Show type", "I stream with", "AI agent", "Show, questions & plan", "Guest agreed", "Viewer chat", "Sound", "Speech to text", "Tablet screen"], "the steps that exist, in order (a show with a guest)");
     const go = page.locator("#goBtn");
     assert.equal(await go.getAttribute("aria-disabled"), "true", "Open producer screen waits for the steps");
     assert.equal(await go.getAttribute("data-tip"), "Answer Guest agreed first.", "and says what is missing first");
