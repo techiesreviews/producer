@@ -28,6 +28,7 @@ export function fakeCtx() {
       data,
     },
     acceptWebSocket(ws, tags) { ws.tags = tags; sockets.push(ws); },
+    getTags(ws) { return ws.tags ?? []; },
     getWebSockets(tag) { return sockets.filter((s) => !s.closed && (!tag || s.tags.includes(tag))); },
     setWebSocketAutoResponse(pair) { ctx.autoResponse = pair; },
   };
