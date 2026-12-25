@@ -169,24 +169,16 @@ export async function run({ browser, base, out }) {
       assert.equal(await computer.locator('#runList [data-s="now"] .run__name').evaluate((el) => el.firstChild.data), "Intro", `${name}: a late tap does not move the run order`);
 
       // The network drops: the tablet says so, its buttons rest, and it comes back by itself.
-      await words(tablet, "padMain", await computer.locator("#qMain").textContent());
-      const row = tablet.locator("#padAlts .alt").last();
-      await row.focus();
-      const focused = () => tablet.evaluate(() => document.activeElement.querySelector(".alt__q")?.lastChild.data);
-      const onRow = await focused();
-      assert.ok(onRow, `${name}: a row has the focus`);
       await pad.drop();
       await words(tablet, "padLinkText", "Reconnecting");
       await words(computer, "pairBtn", "Tablet is away");
       assert.equal(await tablet.locator("#padAsked").getAttribute("aria-disabled"), "true", `${name}: no taps without the computer`);
-      assert.equal(await focused(), onRow, `${name}: the focus stays on its row while the computer is away`);
       const resting = await tablet.locator("#padAlts .alt, #padSlow, #padEnd").evaluateAll((all) => all.map((el) => [el.getAttribute("aria-disabled"), el.dataset.tip, el.querySelectorAll(".off-mark").length]));
       assert.ok(resting.length > 1);
       for (const one of resting) assert.deepEqual(one, ["true", "Your computer is not connected right now.", 1], `${name}: the rows, Slow down and End rest too, and say why`);
       await words(tablet, "padLinkText", "Computer");
       await tablet.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
       assert.equal(await tablet.locator("#pad .off-mark, #pad .alt[aria-disabled], #padSlow[aria-disabled], #padEnd[aria-disabled], #padEnd .off-mark").evaluateAll((all) => all.filter((el) => !el.closest("#padSuggest")).length), 0, `${name}: and everything is ready again`);
-      assert.equal(await focused(), onRow, `${name}: and when it is back`);
 
       // The end asks twice, and the report stays on the computer.
       await tap("padEnd");
@@ -245,9 +237,13 @@ async function longWords({ browser, base, out, screenshots }) {
     assert.deepEqual(await pad.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll("#pad *, .top *")].filter((el) => el.checkVisibility() && !el.closest(".sr") && el.getBoundingClientRect().right > innerWidth + 1).map((el) => el.id || el.className)]), [true, []], "long words: nothing sticks out sideways");
     const rtl = () => pad.page.locator("#padAlts .alt__q").filter({ hasText: "מה למדת" }).evaluate((el) => [getComputedStyle(el).direction, el.querySelectorAll(".off-mark").length]);
     assert.deepEqual(await rtl(), ["rtl", 0]);
+    await pad.page.locator("#padAlts .alt").last().focus();
+    const focused = () => pad.page.evaluate(() => document.activeElement.querySelector(".alt__q")?.lastChild.data);
+    assert.equal(await focused(), "What comes next?");
     await pad.drop();
     await words(pad.page, "padLinkText", "Reconnecting");
     assert.deepEqual(await rtl(), ["rtl", 1], "a resting Hebrew question keeps its direction");
+    assert.equal(await focused(), "What comes next?", "the focus stays on its row while the computer is away");
     const gap = await pad.page.locator("#padAlts .alt__q").filter({ hasText: "מה למדת" }).evaluate((el) => {
       const words = document.createRange();
       words.selectNodeContents(el.lastChild);
@@ -255,6 +251,7 @@ async function longWords({ browser, base, out, screenshots }) {
     });
     assert.ok(gap >= 5, `the "i" stands clear of the Hebrew words (${gap}px)`);
     await pad.page.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
+    assert.equal(await focused(), "What comes next?", "and when it is back");
     await pad.page.locator("#padAsked").tap();
     await words(pad.page, "padMain", "מה למדת");
     await words(desk.page, "qMain", "מה למדת");
