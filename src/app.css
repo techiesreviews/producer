@@ -350,7 +350,8 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 .pad .q-why { font-size: 1.05rem; }
 .pad .alt { min-block-size: 3.5rem; }
 .pad .alt[aria-disabled="true"] :is(.alt__q, .alt__why, .alt__use, .chip) { color: var(--faint); background: transparent; border-color: var(--line); }
-.pad .alt .off-mark { margin-inline-end: 0.4rem; }
+.pad .alt .off-mark { margin-inline: 0.2rem 0.4rem; }
+.pad .alt__q:dir(rtl) .off-mark { margin-inline: 0.4rem 0.2rem; } /* the mark itself reads left to right */
 .pad .alt__use { min-block-size: 2rem; }
 .pad .switch { min-block-size: 3rem; font-size: 1rem; }
 .pad .run { min-block-size: 3rem; align-content: center; }
