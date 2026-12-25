@@ -355,7 +355,7 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 .pad .chip { font-size: 0.8rem; }
 #padSuggest { min-inline-size: 11.5rem; }
 #padSuggest[data-thinks] { background: transparent; border-color: var(--line-strong); color: var(--muted); }
-.pad [aria-busy="true"], .pad-top [aria-busy="true"] { opacity: 0.6; }
+.pad [data-busy], .pad-top [data-busy] { opacity: 0.6; }
 
 /* A row of choices, one pressed (filled) at a time. */
 .seg { display: inline-flex; flex-wrap: wrap; padding: 2px; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }

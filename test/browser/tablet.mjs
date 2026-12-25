@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pairSite } from "../pair-kit.mjs";
+import { FAINT, unnamed } from "./a11y.mjs";
 import { ownAddress, standIns } from "./demo.mjs";
 
 const TABLETS = [
@@ -79,6 +80,8 @@ export async function run({ browser, base, out }) {
       await page.screenshot({ path });
       screenshots.push(path);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}, ${what}: nothing sticks out sideways`);
+      assert.deepEqual(await page.evaluate(FAINT), [], `${name}, ${what}: every text is readable`);
+      assert.deepEqual(await unnamed(page), [], `${name}, ${what}: every control has a name`);
     };
     try {
       const computer = desk.page;

@@ -33,7 +33,7 @@ const FOCUS = `(() => {
 })()`;
 
 // Each text that is too faint on what is behind it: every background from the page up to the text is painted in turn.
-const FAINT = `(() => {
+export const FAINT = `(() => {
   const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
   const paint = (colours) => { ctx.clearRect(0, 0, 1, 1); for (const c of colours) { ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); } return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const light = (rgb) => { const [r, g, b] = rgb.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
@@ -57,7 +57,7 @@ const FAINT = `(() => {
 })()`;
 
 // Names as the browser hands them to a screen reader.
-async function unnamed(page) {
+export async function unnamed(page) {
   const cdp = await page.context().newCDPSession(page);
   const { nodes } = await cdp.send("Accessibility.getFullAXTree");
   const missing = [];
@@ -65,7 +65,7 @@ async function unnamed(page) {
     const prop = (name) => n.properties?.find((p) => p.name === name)?.value?.value;
     if (n.ignored || !prop("focusable") || n.role?.value === "RootWebArea") continue;
     if (n.role?.value === "generic" && await scrollsByItself(cdp, n.backendDOMNodeId)) continue;
-    if (!n.name?.value?.trim()) missing.push(`${n.role?.value} without a name`);
+    if (!n.name?.value?.trim()) missing.push(`${n.role?.value} without a name: ${await tagOf(cdp, n.backendDOMNodeId)}`);
   }
   await cdp.detach();
   return missing;
@@ -73,11 +73,12 @@ async function unnamed(page) {
 
 // Chrome lets the keyboard reach a box that scrolls, also when nobody gave it a tabindex: that one needs no name.
 async function scrollsByItself(cdp, backendNodeId) {
+  return onNode(cdp, backendNodeId, "function () { return !this.hasAttribute('tabindex') && this.scrollHeight > this.clientHeight; }");
+}
+const tagOf = (cdp, backendNodeId) => onNode(cdp, backendNodeId, "function () { return this.outerHTML.slice(0, 200); }");
+async function onNode(cdp, backendNodeId, functionDeclaration) {
   const { object } = await cdp.send("DOM.resolveNode", { backendNodeId });
-  const { result } = await cdp.send("Runtime.callFunctionOn", {
-    objectId: object.objectId, returnByValue: true,
-    functionDeclaration: "function () { return !this.hasAttribute('tabindex') && this.scrollHeight > this.clientHeight; }",
-  });
+  const { result } = await cdp.send("Runtime.callFunctionOn", { objectId: object.objectId, returnByValue: true, functionDeclaration });
   return result.value;
 }
 

@@ -24,12 +24,12 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
   function calm(button) {
     timers.clearTimeout(busy.get(button));
     busy.delete(button);
-    button.removeAttribute("aria-busy");
+    button.removeAttribute("data-busy");
   }
   function tap(button, message) {
     if (!linked || button.getAttribute("aria-disabled") === "true" || busy.has(button)) return;
     if (!send({ type: "tap", ...message })) return;
-    button.setAttribute("aria-busy", "true");
+    button.setAttribute("data-busy", ""); // not aria-busy: Chrome then hides the name from a screen reader
     busy.set(button, timers.setTimeout(() => calm(button), TABLET_BUSY_MS));
   }
   function unsure(button) {
@@ -195,6 +195,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
       unsure($("padLink"));
       $("padLinkDot").className = linked ? "dot dot--ok" : "dot dot--think";
       write("padLinkText", linked ? "Computer" : state === "away" ? "Computer away" : "Reconnecting…");
+      write("padLinkSay", linked ? "Computer connected" : state === "away" ? "Computer away" : "Reconnecting");
       draw();
       listenOn();
     },
