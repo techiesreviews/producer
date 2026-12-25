@@ -1936,9 +1936,12 @@ if (location.hash === "#join") openJoin();
 // A tablet beside the computer is not touched for minutes: its screen stays on while it is paired. A browser without this,
 // or one that says no (a low battery), lets it sleep as usual.
 let awake = null;
+let askingAwake = false; // one request at a time, or the first lock would be lost and never released
 async function stayAwake() {
-  if (awake || !joined || document.visibilityState !== "visible" || !navigator.wakeLock) return;
-  const lock = awake = await navigator.wakeLock.request("screen").catch(() => null);
+  if (awake || askingAwake || !joined || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+  askingAwake = true;
+  const lock = awake = await navigator.wakeLock.request("screen").catch(() => null); // safe to drop: the tablet then sleeps as usual
+  askingAwake = false;
   if (!lock) return;
   if (!joined) return letSleep();
   lock.addEventListener("release", () => { if (awake === lock) awake = null; });
