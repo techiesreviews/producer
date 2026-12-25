@@ -67,7 +67,7 @@ Each entry:
 - Good: Shown only for a show with a guest. Nothing is picked on arrival; one answer at a time; the step turns green once answered. Only the host picks it. "Open producer screen" stays switched off until it is answered, its tooltip saying so.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/listen.mjs`
 - Phone: yes
-- Spec: `test/browser/page.mjs`, `test/browser/speech.mjs`
+- Spec: `test/browser/page.mjs`, `test/browser/speech.mjs`, `test/browser/privacy.mjs`
 - Steps: none yet (no kit shots command)
 
 ### F-setup-04 Microphone with a level meter
@@ -174,7 +174,7 @@ Each entry:
 - Solo show (TOOLS-336, the solo prototype's screen 3): the chip reads "<show> · solo · <date>"; the four numbers are show time, "1 of 3 points said", viewer questions answered, and viewer questions not answered with how many were skipped; then Viewer questions answered (the time it was answered, the question with the viewer under it, "answered" in green), Viewer questions not answered (the time it came, "skipped" or "no time"), Run order · plan vs real and Points not said ("Point 2", "no time" or "skipped"), and What was heard (folded). No clip moments or topics on a solo report. The saved file holds the same. After End the chat stops: the agent hears the chat is off.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/report.mjs`, `src/cues.mjs`, `src/questions.mjs`, `src/agent-link.mjs`, `src/mcp.mjs`, `src/showphase.mjs`, `src/chat.mjs`
 - Phone: yes
-- Spec: `test/browser/report.mjs`, `test/browser/solo.mjs`
+- Spec: `test/browser/report.mjs`, `test/browser/solo.mjs`, `test/browser/privacy.mjs`
 - Steps: none yet (no kit shots command)
 
 ### F-live-03 The Next question card: Suggest now, Slow down and the thinking light
