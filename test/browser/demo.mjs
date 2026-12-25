@@ -15,10 +15,10 @@ import { join } from "node:path";
 // address itself, and here each browser context gets its own made-up one (its own /64 in the documentation range), so
 // these checks never meet that limit.
 let nextClient = 0;
-const ownAddress = (options) => ({ ...options, extraHTTPHeaders: { "cf-connecting-ip": `2001:db8:2:${++nextClient}::1` } });
+export const ownAddress = (options) => ({ ...options, extraHTTPHeaders: { "cf-connecting-ip": `2001:db8:2:${++nextClient}::1` } });
 
 const ANDROID = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Mobile Safari/537.36";
-const VIEWS = [
+export const VIEWS = [
   { name: "desktop-light", colorScheme: "light", viewport: { width: 1366, height: 900 } },
   { name: "desktop-dark", colorScheme: "dark", viewport: { width: 1366, height: 900 } },
   { name: "phone-light", colorScheme: "light", viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: ANDROID },
@@ -41,7 +41,7 @@ const REPORT = { topics: ["Why the app got built"], asked: [], clips: [{ at: "0:
 // Stand-ins: the microphone and the studio tab (quiet tones), the speech worker (ready at once), the relay
 // (window.__relay.call(tool, args) plays one agent call), the clipboard (window.__copied) and the save picker
 // (window.__saved).
-function standIns() {
+export function standIns() {
   const tone = () => {
     const context = new AudioContext();
     const osc = context.createOscillator();

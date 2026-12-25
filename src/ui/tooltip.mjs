@@ -1,5 +1,6 @@
 // The one shared tooltip. Any element with data-tip shows its text in the element #tip on hover (after a short
-// delay), keyboard focus or a tap, and goes away on leaving (a mouse may cross onto the tip to read it), scrolling,
+// delay), keyboard focus or a tap, and goes away on leaving (a mouse may cross onto the tip to read it), scrolling
+// (unless the keyboard is on the control: then it moves along),
 // Escape or a press elsewhere. A control that is switched off (aria-disabled="true") shows its reason when pressed,
 // so a touch screen can read it too.
 // The inlined page script keeps this file's code as it is (the build drops only `export` and the import lines).
@@ -61,7 +62,13 @@ export function installTooltip(doc = document) {
   // and so must a click on the next control after hovering it (the click moves focus, which must not cancel its delay).
   doc.addEventListener("focusout", (e) => { if (e.target === owner) close(); });
   doc.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-  doc.addEventListener("scroll", hide, true);
+  // Tab can scroll the page to the control it reaches: its tooltip then moves along instead of closing.
+  doc.addEventListener("scroll", () => {
+    const r = owner?.getBoundingClientRect();
+    const focused = owner && owner === doc.activeElement && owner.matches(":focus-visible");
+    if (focused && r.bottom > 0 && r.top < doc.documentElement.clientHeight) show(owner);
+    else hide();
+  }, true);
   doc.addEventListener("click", (e) => {
     const el = e.target.closest('[aria-disabled="true"]');
     if (!el) return;
