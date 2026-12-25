@@ -76,7 +76,7 @@ export async function run({ browser, base, out }) {
       await press("#speechBtn");
       await ready("speechBtn");
       const go = page.locator("#goBtn");
-      assert.deepEqual([await go.getAttribute("aria-disabled"), await go.getAttribute("data-tip")], ["true", "Answer Guest agreed first."], `${name}: only the guest step keeps the screen shut`);
+      assert.deepEqual([await go.getAttribute("aria-disabled"), await go.getAttribute("data-tip")], ["true", "Answer Guest agreed first."], `${name}: the screen is shut and asks for the guest's answer`);
       await press("#guestSeg button");
       assert.notEqual(await go.getAttribute("aria-disabled"), "true", `${name}: the answer opens it`);
       await press("#goBtn");
@@ -160,7 +160,8 @@ async function withPrompter({ browser, base }) {
     await context.route(`${PROMPTER}/**`, (route) => route.request().url().endsWith("/api/agent-token")
       ? route.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": base }, body: JSON.stringify({ token: TOKEN }) })
       : route.fulfill({ contentType: "text/html", body: `<!doctype html><title>Stand-in Prompter</title><script>
-          addEventListener("message", (e) => { if (e.data.type === "prompter:token") opener.postMessage({ type: "prompter:link", state: "waiting" }, e.origin); });
+          window.__got = [];
+          addEventListener("message", (e) => { window.__got.push(e.data); if (e.data.type === "prompter:token") opener.postMessage({ type: "prompter:link", state: "waiting" }, e.origin); });
           opener.postMessage({ type: "prompter:ready" }, ${JSON.stringify(base)});
         </script>` }));
     await context.route(`${base}/api/prompter-cue`, (route) => route.fulfill({ contentType: "application/json", body: JSON.stringify({ ok: true, used: [], skipped: [] }) }));
@@ -170,11 +171,15 @@ async function withPrompter({ browser, base }) {
     await page.locator("#planBtn").click();
     await page.locator("#planIn").fill(`Show: ${GUEST}\n20 Story\n1. ${ASKED}\n2. ${NOTE}`);
     assert.equal(await page.locator("#prompterSw").getAttribute("aria-checked"), "true", "the Prompter switch is on by default");
+    const opened = context.waitForEvent("page");
     await page.locator("#connectBtn").click();
+    const tab = await opened;
     await page.waitForFunction(() => document.getElementById("prompterSw").dataset.tip.startsWith("Your Prompter is open"));
     await page.evaluate(() => window.__relay.call("get_context"));
-    await page.locator("#micBtn").click();
-    await page.locator("#speechBtn").click();
+    for (const id of ["micBtn", "speechBtn"]) {
+      await page.locator(`#${id}`).click();
+      await page.waitForFunction((i) => document.getElementById(i).dataset.state === "ok", id);
+    }
     await page.locator("#goBtn").click();
     await page.locator("#runBtn").click();
     const shown = await page.evaluate(async ([said, text]) => {
@@ -197,6 +202,9 @@ async function withPrompter({ browser, base }) {
 
     for (const c of cues()) assert.deepEqual(c, c.operation === "push" ? { token: TOKEN, operation: "push", text: CUE } : { token: TOKEN, operation: "clear" }, "the page passes on the suggestion's text and nothing else");
     assert.deepEqual(sent.filter(carries).map((r) => r.url), [], "Prompter on: no request carries the plan, what was said or the report");
+    const got = await tab.evaluate(() => window.__got);
+    assert.ok(got.some((m) => m.type === "prompter:token"), "Prompter on: its tab got the token, so the check below looks at real messages");
+    for (const m of got) assert.deepEqual(m, m.type === "prompter:token" ? { type: "prompter:token", token: TOKEN } : { type: "prompter:disconnect" }, "Prompter on: its tab gets the token and the goodbye, nothing else");
     const outside = sent.filter((r) => new URL(r.url).origin !== new URL(base).origin);
     assert.deepEqual([...new Set(outside.map((r) => new URL(r.url).origin))], [PROMPTER], "Prompter on: the Prompter is the only other site");
     assert.deepEqual(outside.filter((r) => r.method !== "GET").map((r) => [r.method, r.url, r.body]), [["POST", `${PROMPTER}/api/agent-token`, ""]], "Prompter on: it gets one empty request for its token");
