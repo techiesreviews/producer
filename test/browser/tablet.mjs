@@ -1,0 +1,192 @@
+// Browser checks for `kit specs tablet` (TOOLS-173): a computer and a tablet, each its own browser, paired through the real
+// Worker and room (test/pair-kit.mjs). The computer's microphone and agent are the demo suite's stand-ins.
+import assert from "node:assert/strict";
+import { join } from "node:path";
+import { pairSite } from "../pair-kit.mjs";
+import { ownAddress, standIns } from "./demo.mjs";
+
+const TABLETS = [
+  { name: "tablet-dark", colorScheme: "dark", viewport: { width: 1180, height: 820 } },
+  { name: "tablet-light", colorScheme: "light", viewport: { width: 820, height: 1180 } },
+  { name: "phone-dark", colorScheme: "dark", viewport: { width: 390, height: 844 } },
+];
+const PLAN = "Show: Tablet rehearsal\nGuest: Maya\n3 Intro\n5 Pricing\n2 Wrap-up\n1. How did you price it?\n2. What went wrong first?\n3. What comes next?";
+
+/** The page's pairing sockets, passed to the Worker in this process; every other socket stays the stand-in's. */
+const pairSockets = () => {
+  const Other = window.WebSocket;
+  const lines = new Map();
+  let next = 0;
+  window.__pair = { lines, got: (id, kind, value) => {
+    const ws = lines.get(id);
+    if (kind === "message") ws.dispatchEvent(new MessageEvent("message", { data: value }));
+    else if (ws.readyState !== 3) { ws.readyState = 3; ws.dispatchEvent(Object.assign(new Event("close"), { code: value })); }
+  } };
+  window.WebSocket = class {
+    constructor(url, protocols) {
+      if (new URL(url).pathname !== "/api/pair") return new Other(url, protocols);
+      const ws = Object.assign(new EventTarget(), { readyState: 0 });
+      const id = ++next;
+      lines.set(id, ws);
+      ws.send = (text) => { window.__pairSend(id, text); };
+      ws.close = () => { if (ws.readyState !== 3) { ws.readyState = 3; window.__pairClose(id); } };
+      window.__pairOpen(id, protocols).then(() => { if (ws.readyState === 0) ws.readyState = 1; });
+      return ws;
+    }
+  };
+  // Remembers whether the page keeps the screen on.
+  Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => {
+    window.__awake = true;
+    return Object.assign(new EventTarget(), { release: async () => { window.__awake = false; } });
+  } } });
+};
+
+async function openPage(browser, base, site, options, path = "") {
+  const context = await browser.newContext(ownAddress(options));
+  const page = await context.newPage();
+  const lines = new Map();
+  const problems = [];
+  page.on("pageerror", (e) => problems.push(e.message));
+  const tell = (id, kind, value) => page.evaluate((a) => window.__pair.got(...a), [id, kind, value]).catch(() => { /* the page is closing */ });
+  await page.exposeFunction("__pairOpen", async (id, protocols) => {
+    lines.set(id, await site.open(protocols, { message: (text) => tell(id, "message", text), close: (code) => tell(id, "close", code) }));
+  });
+  await page.exposeFunction("__pairSend", (id, text) => { lines.get(id).send(text); });
+  await page.exposeFunction("__pairClose", (id) => { lines.get(id)?.close(); });
+  await page.addInitScript(standIns);
+  await page.addInitScript(pairSockets);
+  await page.goto(`${base}/${path}`);
+  return { context, page, problems, drop: () => [...lines.values()].at(-1).drop() };
+}
+
+const words = (page, id, text) => page.waitForFunction(([i, t]) => document.getElementById(i).textContent.includes(t), [id, text], { timeout: 5000 })
+  .catch(async (cause) => { throw new Error(`#${id} never says "${text}" but "${await page.locator(`#${id}`).textContent()}"`, { cause }); });
+
+/** Every control on the screen a finger can press, smaller than 48px in height or width. */
+const SMALL = () => [...document.querySelectorAll("button, input")].filter((el) => el.closest("#pad, #topPad, #join") && el.checkVisibility() && el.getClientRects().length)
+  .map((el) => [el.id || el.textContent.trim(), el.getBoundingClientRect()]).filter(([, r]) => r.height < 47.5 || r.width < 47.5).map(([what, r]) => `${what} ${Math.round(r.width)}x${Math.round(r.height)}`);
+
+export async function run({ browser, base, out }) {
+  const checks = [];
+  const screenshots = [];
+
+  await Promise.all(TABLETS.map(async ({ name, ...options }, i) => {
+    const site = pairSite({ ip: `203.0.113.${200 + i}` });
+    const desk = await openPage(browser, base, site, { viewport: { width: 1366, height: 900 }, colorScheme: options.colorScheme });
+    const pad = await openPage(browser, base, site, { ...options, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
+    const shot = async (page, what) => {
+      const path = join(out, `tablet-${name}-${what}.png`);
+      await page.screenshot({ path });
+      screenshots.push(path);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}, ${what}: nothing sticks out sideways`);
+    };
+    try {
+      const computer = desk.page;
+      const tablet = pad.page;
+      const tap = (id) => tablet.locator(`#${id}`).tap();
+
+      // The computer gives a code, the tablet joins with it.
+      await computer.locator("#pairBtn").click();
+      await words(computer, "pairBtn", "Waiting for tablet");
+      const code = (await computer.locator("#pairCode").textContent()).replace(" ", "");
+      assert.match(code, /^[2-9A-Z]{6}$/, `${name}: a six-character code`);
+      await computer.locator("#pairBtn").scrollIntoViewIfNeeded();
+      await shot(computer, "code-on-the-computer");
+      await tap("secondBtn");
+      await tablet.locator("#joinIn").fill("222 222");
+      await tap("joinBtn");
+      await words(tablet, "joinBtn", "Code not found");
+      await tablet.locator("#joinIn").fill(`${code.slice(0, 3)}-${code.slice(3)}`.toLowerCase());
+      assert.deepEqual(await tablet.evaluate(SMALL), [], `${name}: every control on the join screen is 48px or more`);
+      await shot(tablet, "join");
+      await tap("joinBtn");
+      await words(computer, "pairBtn", "Tablet connected");
+      await words(tablet, "padWaitTitle", "Connected");
+      assert.ok(await computer.locator("#pairCode").isHidden(), `${name}: the used code goes`);
+      assert.equal(await tablet.evaluate(() => window.__awake), true, `${name}: the tablet's screen stays on`);
+      const again = await openPage(browser, base, site, options, "#join");
+      await again.page.locator("#joinIn").fill(code);
+      await again.page.locator("#joinIn").press("Enter");
+      await words(again.page, "joinBtn", "Code not found");
+      await again.context.close();
+
+      // A show with a guest: the tablet shows the card and the run order, and its touches move the show.
+      await computer.locator('#modeSeg [data-v="guest"]').click();
+      await computer.locator("#planBtn").click();
+      await computer.locator("#planIn").fill(PLAN);
+      const ready = async (id) => { await computer.locator(`#${id}`).click(); await computer.waitForFunction((b) => document.getElementById(b).dataset.state === "ok", id); };
+      await computer.locator("#guestSeg button").first().click();
+      for (const id of ["micBtn", "tabBtn", "speechBtn"]) await ready(id);
+      await computer.locator("#goBtn").click();
+      await words(tablet, "padMain", "How did you price it?");
+      await words(tablet, "padPart", "Start");
+      await tap("padPart");
+      await words(computer, "runBtn", "Next part");
+      await words(tablet, "padPart", "Next part");
+      assert.deepEqual(await tablet.locator("#padList .run__name").evaluateAll((all) => all.map((el) => el.firstChild.data)), ["Intro", "Pricing", "Wrap-up"]);
+      assert.deepEqual(await tablet.evaluate(SMALL), [], `${name}: every control on the show screen is 48px or more`);
+      await shot(tablet, "show");
+
+      // Stop on the tablet ends the listening on the computer; starting it again is the computer's.
+      await words(tablet, "padHears", "Listening");
+      await tap("padStop");
+      await computer.waitForFunction(() => document.getElementById("listen").dataset.on === "false");
+      assert.deepEqual(await computer.evaluate(() => [...new Set(window.__tracks.map((t) => t.readyState))]), ["ended"], `${name}: Stop ends every microphone and tab track`);
+      await words(tablet, "padHears", "Not listening");
+      assert.ok(await tablet.locator("#padStop").isHidden());
+
+      const started = Date.now();
+      await tap("padAsked");
+      await words(computer, "qMain", "What went wrong first?");
+      await words(tablet, "padMain", "What went wrong first?");
+      const took = Date.now() - started;
+      assert.ok(took < 1000, `${name}: Asked is on both screens within a second (${took} ms)`);
+      const swapped = await tablet.locator("#padAlts .alt__q").first().textContent();
+      await tablet.locator("#padAlts .alt").first().tap();
+      await words(computer, "qMain", swapped);
+      await words(tablet, "padMain", swapped);
+      await tap("padSlow");
+      await computer.waitForFunction(() => document.getElementById("slowBtn").getAttribute("aria-checked") === "true");
+      await tablet.waitForFunction(() => document.getElementById("padSlow").getAttribute("aria-checked") === "true");
+
+      // A tap meant for a card the computer no longer shows does nothing.
+      const before = await computer.locator("#qMain").textContent();
+      await tablet.evaluate((t) => { const [id] = [...window.__pair.lines.keys()].slice(-1); window.__pairSend(id, t); }, JSON.stringify({ type: "tap", do: "asked", key: "question:1:How did you price it?" }));
+      await tablet.evaluate(() => { const [id] = [...window.__pair.lines.keys()].slice(-1); window.__pairSend(id, JSON.stringify({ type: "tap", do: "part", now: "Wrap-up", button: "Next part" })); });
+      await tap("padSkip"); // sent after both, so once it is done they were read
+      await computer.waitForFunction((was) => document.getElementById("qMain").textContent !== was, before);
+      assert.equal(await computer.locator('#runList [data-s="now"] .run__name').evaluate((el) => el.firstChild.data), "Intro", `${name}: a late tap does not move the run order`);
+
+      // The network drops: the tablet says so, its buttons rest, and it comes back by itself.
+      await pad.drop();
+      await words(tablet, "padLinkText", "Reconnecting");
+      await words(computer, "pairBtn", "Tablet is away");
+      assert.equal(await tablet.locator("#padAsked").getAttribute("aria-disabled"), "true", `${name}: no taps without the computer`);
+      await words(tablet, "padLinkText", "Computer");
+      await tablet.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
+
+      // The end asks twice, and the report stays on the computer.
+      await tap("padEnd");
+      await words(tablet, "padEndText", "Press again to end");
+      assert.ok(await computer.locator("#report").isHidden(), `${name}: one press does not end the show`);
+      await tap("padEnd");
+      await computer.locator("#reportTitle").waitFor();
+      await words(tablet, "padWaitTitle", "The show has ended");
+      await shot(tablet, "ended");
+
+      // Disconnect on the tablet, twice pressed: both sides know, the words are gone and the server keeps nothing.
+      await tap("padLink");
+      await tap("padLink");
+      await words(computer, "pairBtn", "Pair a tablet");
+      await tablet.locator("#joinTitle").waitFor();
+      assert.equal(await tablet.evaluate(() => window.__awake), false, `${name}: the tablet may sleep again`);
+      const left = await tablet.evaluate(() => document.body.innerText + document.getElementById("pad").textContent + JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
+      for (const said of ["How did you price it?", "What went wrong first?", "Tablet rehearsal"]) assert.ok(!left.includes(said), `${name}: the tablet forgets "${said}"`);
+      assert.deepEqual(site.stored().filter((kept) => Object.keys(kept).length), [], `${name}: the server keeps nothing`);
+      assert.deepEqual([...desk.problems, ...pad.problems], []);
+      checks.push(`${name}: pairs once with a code, shows the show, a touch acts on both screens within a second, comes back after a dropped network, and disconnects clean`);
+    } finally { await Promise.all([desk.context.close(), pad.context.close()]); }
+  }));
+
+  return { checks, screenshots };
+}

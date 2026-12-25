@@ -161,6 +161,14 @@ _Avoid_: Prompt, instructions
 The private key in the connect line or message that lets one agent reach one open producer screen. It lasts 8 hours.
 _Avoid_: Password, API key, code
 
+**Tablet screen**:
+A tablet that shows the producer screen of the computer and presses its buttons. The show itself runs on the computer; the tablet holds none of it.
+_Avoid_: Remote, mirror, second device
+
+**Pairing code**:
+The six characters the computer shows and the host types on the tablet to connect the two. It works once, for ten minutes.
+_Avoid_: PIN, password, token
+
 **Relay**:
 The go-between that passes the agent's calls to the open producer screen and the answers back, without keeping them.
 _Avoid_: Server, proxy, backend

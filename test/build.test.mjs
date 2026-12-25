@@ -102,8 +102,8 @@ test("the page keeps nothing, logs nothing and talks only to its own agent relay
 // Keep the socket guard independently mutation-testable against the exact built script.
 function assertPageSockets(source) {
   assert.equal(source.split("socket: (url) => new WebSocket(url),").length, 2, "the Restream factory forwards its address unchanged");
-  assert.equal([...source.matchAll(/\bWebSocket\b/g)].length, 2, "every WebSocket reference belongs to an authorized factory");
-  assert.deepEqual([...source.matchAll(/\bnew\s+WebSocket\s*\(([^;]*?)\)/g)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url'], "only relay and direct Restream socket factories");
+  assert.equal([...source.matchAll(/\bWebSocket\b/g)].length, 3, "every WebSocket reference belongs to an authorized factory");
+  assert.deepEqual([...source.matchAll(/\bnew\s+WebSocket\s*\(([^;]*?)\)/g)].map((m) => m[1]), ['`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/relay`, protocols', 'url', '`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/pair`, protocols'], "only relay, direct Restream and tablet pairing socket factories");
   // Pin references to the injected network objects too, rather than recognizing statements by punctuation.
   // This includes documentation comments, parameter bindings and supplied objects.
   // Aliases, computed properties and optional calls introduce or change a reference and fail this contract.
