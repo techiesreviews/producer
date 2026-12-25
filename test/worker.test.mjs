@@ -10,7 +10,7 @@ import { FUTURE_SLACK_MS, newToken, relayName, TOKEN_RE } from "../src/token.mjs
 const { default: worker } = await import("../src/worker.mjs");
 const SITE = "https://producer.techies.tools";
 const src = (file) => readFileSync(resolve(import.meta.dirname, "..", file), "utf8").replace(/^\s*\/\/.*$/gm, "");
-const SOURCES = ["src/worker.mjs", "src/relay.mjs", "src/mcp.mjs", "src/limiter.mjs", "src/token.mjs", "src/prompter-api.mjs"];
+const SOURCES = ["src/worker.mjs", "src/relay.mjs", "src/mcp.mjs", "src/limiter.mjs", "src/token.mjs", "src/prompter-api.mjs", "src/pair-protocol.mjs", "src/pair-room.mjs"];
 
 /** A Worker environment with a fake page asset and fake Durable Object namespaces that record what they are asked. */
 function env({ status = "ok" } = {}) {
@@ -230,6 +230,10 @@ test("the relay object writes only its short note, and the limiter never touches
   const relay = src("src/relay.mjs");
   const puts = [...relay.matchAll(/storage\.put\(([^,)]*)/g)].map((m) => m[1]);
   assert.deepEqual(puts, ['"meta"'], "one key, written in one place");
+  const room = src("src/pair-room.mjs");
+  assert.deepEqual([...room.matchAll(/storage\.put\(([^,)]*)/g)].map((m) => m[1]), ["NOTE"], "a tablet's room: one key, written in one place");
+  assert.deepEqual([...room.matchAll(/save\(\{([^}]*)\}\)/g)].map((m) => m[1].trim()), ["createdAt: at, expiresAt: at + PAIR_CODE_MS, host: scrambled, tablet: null", "...kept, tablet: scrambled, expiresAt: kept.createdAt + TOKEN_MAX_AGE_MS"], "times and scrambled tickets, nothing from the show");
+  assert.match(room, /deleteAll\(\)/, "the end erases the room's note");
   assert.doesNotMatch(src("src/limiter.mjs"), /\.storage|\bctx\b/);
   assert.match(relay, /deleteAll\(\)/, "an alarm erases the note");
 });

@@ -16,6 +16,8 @@ What Producer keeps, what it never keeps, and the check behind each rule (TOOLS-
 >
 > **Your viewers.** Chat messages stay in the open tab. They go to your agent only if you turn AI picks on or ask your agent to read the chat.
 >
+> **Your tablet.** If you pair a tablet, it shows what your computer's producer screen shows. The words pass through our server on their way and are not kept there. The tablet keeps nothing after you disconnect or close its tab.
+>
 > **When you close the tab.** The plan, the text, the chat and the report are gone. Only a report you copied or saved yourself stays, on your own computer.
 
 ## What is stored
@@ -24,6 +26,7 @@ What Producer keeps, what it never keeps, and the check behind each rule (TOOLS-
 | --- | --- | --- |
 | Your browser | The speech model, about 81 MB. It holds no words of yours. | Until you clear this site's data |
 | Our server | A note per connection to your agent: when it began, when it ends, whether you ended it, and the agent's name and version. It is filed under a scrambled code. | Up to 8 hours and a minute |
+| Our server, only if you pair a tablet | A note per pairing: when it began, when it ends, and a scrambled key for each of the two screens. No code and no words. | Gone when you disconnect; otherwise 10 minutes for an unused code, 8 hours for a paired tablet |
 | Our server's memory | Your internet address with a count of recent requests, so nobody can flood the site. It is never saved to storage. | Until that copy of the server stops. Cloudflare decides when, so there is no fixed time |
 | Your Prompter, if "Show questions on my Prompter too" is on | The Prompter's own short note, the same kind as ours | See the [Prompter](https://github.com/techiesreviews/prompter) |
 
@@ -45,6 +48,7 @@ What Producer keeps, what it never keeps, and the check behind each rule (TOOLS-
 | 3. The sound stays on the computer | `kit specs speech`: the real model turns a recording into text with requests to this site only. `kit specs service`: the browser service is off until picked, and carries its warning. |
 | 4. Words go to the host's own agent only, and suggestions to the host's own Prompter if that switch is on | `kit specs privacy`, switch off: words typed and said in a whole show are in no web request, and the only live connection is the relay. Switch on, in a solo show: the page passes on the suggestion's text and nothing else, and the Prompter tab gets only its token. `test/prompter-api.test.mjs`: our server sends that text on to the Prompter's fixed address. In a show with a guest the agent sends the suggestions itself, which these checks do not see. `test/relay.test.mjs`: the relay stores none of them. |
 | 5. Nothing is stored on our side, and nothing is logged | `test/deploy-config.test.mjs`: no database, no file storage and no request log, on the live site and the test version. `test/relay.test.mjs`: the note holds four fields and is erased at its end. |
+| 5b. A paired tablet | `test/pair.test.mjs`: the room keeps two times and two scrambled keys, passes the screen and the touches on, and is erased at its end. `kit specs tablet`: after a show and Disconnect the tablet and the server hold nothing of it. |
 | 6. What the browser keeps | `kit specs privacy`: after a whole show there is no stored data, cookie or file, and a new tab knows nothing. `kit specs speech`: only the model files stay. No report file exists until "Save report" is pressed. |
 | 7. Viewer chat is not stored | `kit specs restream` (made-up sign-in and chat) and `kit specs demo` (the demo chat) both end with nothing stored in the browser. |
 | 8. No secret in the public repo | `test/repo-guard.test.mjs`: every file is searched for keys, tokens and private keys. |

@@ -319,6 +319,44 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
   .report { padding-inline: max(0.6rem, env(safe-area-inset-left)) max(0.6rem, env(safe-area-inset-right)); }
 }
 
+/* The tablet screen (TOOLS-173, the mock-up's tablet frames). The code on the computer, the join screen, and the producer
+   screen again with everything a finger needs at 48px or more. */
+.pair-code { padding: 0.15rem 0.6rem; border-radius: var(--radius); background: var(--raised); font: 700 1.15rem/1.5 var(--mono); letter-spacing: 0.08em; user-select: all; }
+.setup__second { margin-inline-end: auto; }
+.join { display: grid; justify-items: center; align-content: safe center; padding: 1.5rem max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+.join__col { inline-size: min(460px, 100%); display: grid; gap: 0.75rem; }
+.join__col .tb { min-block-size: 3rem; white-space: normal; }
+.join h1 { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.01em; }
+.join h1:focus:not(:focus-visible) { outline: none; }
+.join p { color: var(--muted); font-size: 1rem; }
+.join__in {
+  inline-size: 100%; min-block-size: 4.5rem; padding: 0.5rem 0.75rem; text-align: center; text-transform: uppercase;
+  border: 1px solid var(--line-strong); border-radius: var(--radius-panel); background: var(--surface); color: var(--text);
+  font: 700 clamp(1.5rem, 1.1rem + 2vw, 2rem)/1.2 var(--mono); letter-spacing: 0.2em;
+}
+.join__in::placeholder { color: var(--muted); opacity: 1; font-weight: 500; letter-spacing: normal; text-transform: none; }
+.join__in[aria-invalid="true"] { border-color: color-mix(in oklch, var(--accent-ink) 55%, transparent); }
+.join .tb[data-state="busy"], .join .tb[data-state="error"] { background: transparent; }
+
+.pad { font-size: 1rem; }
+.pad[data-one] { grid-template-columns: minmax(0, 1fr); grid-template-areas: "card"; }
+.pad .tb, .pad-top .tb { min-block-size: 3rem; padding-inline: 1.1rem; font-size: 1rem; }
+.pad-top .listen .tb { min-block-size: 3rem; padding-inline: 1.1rem; font-size: 1rem; }
+.pad-top .listen { font-size: 0.95rem; }
+.pad-top .listen[data-on="false"] { min-block-size: 3rem; padding-inline: 0.9rem; }
+@media (max-width: 680px) { .pad-top .tb, .pad-top .listen .tb { padding-inline: 0.75rem; } }
+.pad .q-act .tb { min-block-size: 3.5rem; min-inline-size: 6rem; }
+.pad .q-main { font-size: clamp(1.5rem, 1rem + 2vw, 2.4rem); }
+.pad .q-why { font-size: 1.05rem; }
+.pad .alt { min-block-size: 3.5rem; }
+.pad .alt__use { min-block-size: 2rem; }
+.pad .switch { min-block-size: 3rem; font-size: 1rem; }
+.pad .run { min-block-size: 3rem; align-content: center; }
+.pad .chip { font-size: 0.8rem; }
+#padSuggest { min-inline-size: 11.5rem; }
+#padSuggest[data-thinks] { background: transparent; border-color: var(--line-strong); color: var(--muted); }
+.pad [aria-busy="true"], .pad-top [aria-busy="true"] { opacity: 0.6; }
+
 /* A row of choices, one pressed (filled) at a time. */
 .seg { display: inline-flex; flex-wrap: wrap; padding: 2px; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
 .seg button {

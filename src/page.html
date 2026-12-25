@@ -27,6 +27,17 @@
     </span>
     <button class="tb tb--ink" type="button" id="endBtn"><span class="long">End &amp; report</span><span class="short" aria-hidden="true">End</span></button>
   </div>
+  <div class="top__end pad-top" id="topPad" hidden>
+    <span class="clock num" id="padClock" role="timer" hidden><span id="padTime">0:00</span><small id="padDelta" hidden></small></span>
+    <span class="listen" id="padListen" hidden>
+      <span class="dot" id="padDot" aria-hidden="true"></span>
+      <span class="listen__txt" id="padHears" role="status"></span>
+      <span class="chip" id="padGuest" hidden></span>
+      <button class="tb" type="button" id="padStop">Stop</button>
+    </span>
+    <button class="tb" type="button" id="padLink"><span class="dot" id="padLinkDot" aria-hidden="true"></span><span id="padLinkText" role="status">Computer</span></button>
+    <button class="tb tb--ink" type="button" id="padEnd"><span id="padEndText">End &amp; report</span></button>
+  </div>
 </header>
 
 <main class="screen" id="screen">
@@ -113,8 +124,16 @@
             <button class="tb" type="button" id="speechBtn" data-tip="Free model, runs inside this browser. Downloads once, then stays in this browser."><span id="speechTxt">Load speech model · <!--@SPEECH_SIZE@--></span></button>
           </div>
         </li>
+        <li class="step" id="sTablet">
+          <span class="step__n" aria-hidden="true">8</span><span class="step__label" id="tabletLabel">Tablet screen</span>
+          <div class="step__ctl">
+            <button type="button" class="tb" id="pairBtn">Pair a tablet</button>
+            <span class="pair-code" id="pairCode" role="status" hidden></span>
+          </div>
+        </li>
       </ol>
       <div class="setup__go">
+        <button class="tb tb--quiet setup__second" type="button" id="secondBtn" data-tip="For a tablet: shows and controls the show that runs on your computer.">Use as second screen</button>
         <button class="tb" type="button" id="manualBtn">Open without listening</button>
         <button class="tb tb--big tb--primary" type="button" id="goBtn">Open producer screen</button>
       </div>
@@ -169,6 +188,42 @@
       <ul class="chat__list" id="chatList" aria-label="Chat messages" hidden></ul>
       <p class="chat__state" id="chatState" hidden></p>
       <p class="sr" id="chatSay" aria-live="polite"></p>
+    </section>
+  </section>
+  <section class="join" id="join" aria-labelledby="joinTitle" hidden>
+    <div class="join__col">
+      <h1 id="joinTitle" tabindex="-1">Join your show</h1>
+      <input class="join__in" id="joinIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" maxlength="12" placeholder="Code" aria-label="Code from your computer">
+      <button class="tb tb--big tb--primary" type="button" id="joinBtn">Join</button>
+      <button class="tb tb--big" type="button" id="scanBtn" aria-disabled="true" data-tip="Comes later. Type the code for now."><span class="off-mark" aria-hidden="true">i</span> Scan code</button>
+      <button class="tb tb--quiet" type="button" id="joinBack">Back to setup</button>
+    </div>
+  </section>
+  <section class="join" id="padWait" aria-labelledby="padWaitTitle" hidden>
+    <div class="join__col"><h1 id="padWaitTitle" tabindex="-1">Connected</h1><p id="padWaitText"></p></div>
+  </section>
+  <section class="live pad" id="pad" aria-label="Tablet screen" hidden>
+    <article class="panel next" aria-labelledby="padTitle">
+      <div class="panel__head"><h2 id="padTitle"></h2><span class="end"><span class="dot" id="padLight" role="img" aria-label="No agent" hidden></span></span></div>
+      <div class="next__body">
+        <p class="q-main" id="padMain" aria-live="polite" dir="auto"></p>
+        <p class="q-why" id="padWhy" dir="auto"></p>
+        <div class="q-src"><span class="chip" id="padSource"></span></div>
+      </div>
+      <div class="q-act">
+        <button class="tb tb--ink" type="button" id="padAsked"></button>
+        <button class="tb" type="button" id="padSkip"></button>
+      </div>
+      <div class="alts" id="padAlts" role="group" aria-label="Swap in"></div>
+      <div class="next__foot" id="padFoot" hidden>
+        <button class="tb tb--primary" type="button" id="padSuggest"></button>
+        <button class="switch" type="button" role="switch" aria-checked="false" id="padSlow"><span class="switch__track" aria-hidden="true"></span>Slow down</button>
+        <span class="end chip num" id="padTurns"></span>
+      </div>
+    </article>
+    <section class="panel runs" id="padRuns" aria-labelledby="padRunsTitle" hidden>
+      <div class="panel__head"><h2 id="padRunsTitle">Run order</h2><span class="end"><button class="tb" type="button" id="padPart"></button></span></div>
+      <ol class="runs__list" id="padList"></ol>
     </section>
   </section>
   <section class="report" id="report" aria-labelledby="reportTitle" hidden>

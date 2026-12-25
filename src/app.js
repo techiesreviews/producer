@@ -22,6 +22,10 @@ import { createPrompterLink, PROMPTER_ORIGIN, prompterAsks, prompterSwitchView }
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent, losesOnLeave } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
+import { isPairCode, PAIR_SIDE, pairCodeOf, showPairCode } from "./pair-protocol.mjs";
+import { createPairLink } from "./pair-link.mjs";
+import { createTabletSender, pressForTablet, readTabletScreen } from "./tablet-host.mjs";
+import { createTabletScreen } from "./tablet-screen.mjs";
 
 const tooltip = installTooltip();
 const $ = (id) => document.getElementById(id);
@@ -1576,6 +1580,7 @@ switchOff(speechBtn, browser.features.wasm.on ? "" : browser.features.wasm.reaso
 speechBtn.addEventListener("click", () => { if (pressed(speechBtn)) session.loadModel(); });
 choices(engineSeg, (engine) => session.pickEngine(engine));
 
+const SECOND_TIP = $("secondBtn").dataset.tip;
 /** The screen of the show's phase: the setup, the producer screen (with Setup, the clock, the listening sign and End &
  * report in the top bar) or the end report. While the show runs the top bar stays on the setup too (TOOLS-348), and the
  * setup's main button goes back to the producer screen. */
@@ -1588,6 +1593,8 @@ function renderPhase(now) {
   goBtn.textContent = phase.visiting() ? "Back to producer screen" : "Open producer screen";
   renderListening(session.view());
   $("report").hidden = now !== "ended";
+  switchOff($("secondBtn"), phase.running() ? "The show runs on this computer." : "");
+  if (!phase.running()) $("secondBtn").dataset.tip = SECOND_TIP;
   if (now === "live") {
     renderRun();
     renderCard();
@@ -1820,6 +1827,131 @@ saveBtn.addEventListener("click", async () => {
     label(saveBtn, "error", "The file could not be written. Press again to pick another place.", "Not saved · try again");
   }
 });
+
+// The tablet screen (TOOLS-173). This page is either the computer that runs the show or its tablet, never both.
+const pairSocket = (protocols) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/pair`, protocols);
+const pairBtn = $("pairBtn");
+const PAIR_HOW = `On your tablet, open ${location.host} and press Use as second screen.`;
+
+// The computer: gives a code, sends what the producer screen shows, and presses its own buttons for a tap.
+const tabletSees = () => ({ phase: phase.running() ? "live" : ending.at ? "ended" : "setup", key: cardKey() });
+const tabletSender = createTabletSender({ read: () => readTabletScreen($, tabletSees()), send: (screen) => pairing.send(screen) });
+const pairing = createPairLink({
+  side: PAIR_SIDE.host,
+  socket: pairSocket,
+  onChange(view) {
+    renderPairing(view);
+    if (view.state === "on") tabletSender.fresh(); else tabletSender.stop();
+  },
+  onMessage(tap) {
+    if (tap.type !== "tap") return;
+    // A hidden tab is slowed down by the browser: its clock and card are drawn again before they are read.
+    if (tap.do === "look") { if (phase.running()) { renderRun(); renderCard(); } } else pressForTablet($, tap, tabletSees());
+    tabletSender.changed();
+  },
+});
+function renderPairing({ state, code }) {
+  const off = "Press to disconnect it.";
+  const [look, tip, text] = {
+    opening: ["busy", "", "Getting a code…"],
+    waiting: ["busy", `${PAIR_HOW} Press here to cancel.`, "Waiting for tablet…"],
+    on: ["ok", off, "Tablet connected ✓"],
+    away: ["busy", `It comes back by itself. ${off}`, "Tablet is away"],
+    lost: ["busy", off, "Reconnecting…"],
+    failed: ["error", "Check your connection.", "No code · try again"],
+    tries: ["error", "Wait a minute first.", "Too many tries · try again"],
+  }[state] ?? [null, PAIR_HOW, "Pair a tablet"];
+  label(pairBtn, look, tip, ...(look === "busy" ? [dot("think"), text] : [text]));
+  $("pairCode").hidden = state !== "waiting";
+  $("pairCode").textContent = state === "waiting" ? showPairCode(code) : "";
+  done("sTablet", state === "on");
+}
+renderPairing(pairing.view());
+pairBtn.addEventListener("click", () => {
+  if (["off", "ended", "failed", "tries", "refused"].includes(pairing.view().state)) pairing.start(); else pairing.stop();
+});
+// Whatever draws the producer screen, a change on it reaches the tablet.
+const tabletWatch = new MutationObserver(() => { if (pairing.view().state === "on") tabletSender.changed(); });
+for (const el of [document.querySelector(".top"), $("live"), $("report")]) tabletWatch.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "style", "class", "aria-disabled", "aria-checked", "aria-label", "data-s", "data-on", "data-state", "data-tone", "data-tip", "data-empty"] });
+
+// The tablet: types the code, then draws what comes and sends the taps.
+const joinBtn = $("joinBtn");
+const joinIn = $("joinIn");
+const tablet = createTabletScreen({ $, send: (tap) => joining.send(tap), leave: () => joining.stop() });
+const joining = createPairLink({
+  side: PAIR_SIDE.tablet,
+  socket: pairSocket,
+  onChange: ({ state }) => renderJoining(state),
+  onMessage(message) { if (message.type === "screen") tablet.show(message); },
+});
+let joined = false;
+function renderJoining(state) {
+  const here = ["on", "away", "lost"].includes(state);
+  if (here) {
+    if (!joined) { joined = true; joinIn.value = ""; $("join").hidden = true; $("topPad").hidden = false; }
+    tablet.link(state);
+    stayAwake();
+    return;
+  }
+  if (joined) {
+    joined = false;
+    tablet.clear();
+    for (const id of ["pad", "padWait", "topPad"]) $(id).hidden = true;
+    $("showLine").textContent = showLine(null);
+    letSleep();
+    openJoin();
+  }
+  const [look, tip, text] = {
+    opening: ["busy", "", "Joining…"],
+    refused: ["error", "A code works once, for ten minutes. Make a new one on your computer.", "Code not found · try again"],
+    tries: ["error", "Wait a minute, then try again.", "Too many tries · try again"],
+    failed: ["error", "Check that this tablet is online.", "No connection · try again"],
+    ended: ["error", "Make a new code on your computer to come back.", "Disconnected · join again"],
+  }[state] ?? [null, "", "Join"];
+  label(joinBtn, look, tip, text);
+  joinIn.setAttribute("aria-invalid", String(state === "refused"));
+}
+function openJoin() {
+  $("setup").hidden = true;
+  $("join").hidden = false;
+  $("joinTitle").focus();
+}
+function join() {
+  if (joining.view().state === "opening") return;
+  const code = pairCodeOf(joinIn.value);
+  if (isPairCode(code)) joining.start(code); else { renderJoining("refused"); joinIn.focus(); }
+}
+$("secondBtn").addEventListener("click", () => { if (pressed($("secondBtn"))) openJoin(); });
+$("joinBack").addEventListener("click", () => {
+  joining.stop();
+  $("join").hidden = true;
+  $("setup").hidden = false;
+  $("setupTitle").focus();
+});
+joinBtn.addEventListener("click", join);
+joinIn.addEventListener("keydown", (e) => { if (e.key === "Enter") join(); });
+joinIn.addEventListener("input", () => { if (joinBtn.dataset.state === "error") renderJoining("off"); });
+if (location.hash === "#join") openJoin();
+
+// A tablet beside the computer is not touched for minutes: its screen stays on while it is paired. A browser without this,
+// or one that says no (a low battery), lets it sleep as usual.
+let awake = null;
+async function stayAwake() {
+  if (awake || !joined || document.visibilityState !== "visible" || !navigator.wakeLock) return;
+  const lock = awake = await navigator.wakeLock.request("screen").catch(() => null);
+  if (!lock) return;
+  if (!joined) return letSleep();
+  lock.addEventListener("release", () => { if (awake === lock) awake = null; });
+}
+function letSleep() {
+  const lock = awake;
+  awake = null;
+  lock?.release();
+}
+const wakeLinks = () => { pairing.wake(); joining.wake(); stayAwake(); };
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wakeLinks(); });
+addEventListener("online", wakeLinks);
+addEventListener("pagehide", () => pairing.stop());
 
 addEventListener("beforeunload", (event) => {
   if (losesOnLeave({ phase, report: ending.md, saved: ending.saved })) event.preventDefault();
