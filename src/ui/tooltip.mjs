@@ -62,11 +62,15 @@ export function installTooltip(doc = document) {
   // and so must a click on the next control after hovering it (the click moves focus, which must not cancel its delay).
   doc.addEventListener("focusout", (e) => { if (e.target === owner) close(); });
   doc.addEventListener("keydown", (e) => { if (e.key === "Escape") hide(); });
-  // Tab can scroll the page to the control it reaches: its tooltip then moves along instead of closing.
-  doc.addEventListener("scroll", () => {
-    const r = owner?.getBoundingClientRect();
-    const focused = owner && owner === doc.activeElement && owner.matches(":focus-visible");
-    if (focused && r.bottom > 0 && r.top < doc.documentElement.clientHeight) show(owner);
+  // Tab can scroll the page to the control it reaches: its tooltip then moves along instead of closing. In a list that
+  // scrolls by itself (the chat, on a new message) it closes once the control is out of the list's own box.
+  doc.addEventListener("scroll", (e) => {
+    const stays = owner?.getAttribute("data-tip") && owner === doc.activeElement && owner.matches(":focus-visible");
+    if (!stays) return hide();
+    const r = owner.getBoundingClientRect();
+    const box = e.target !== doc && e.target.contains(owner) ? e.target.getBoundingClientRect() : { top: 0, bottom: Infinity };
+    const inView = r.bottom > Math.max(0, box.top) && r.top < Math.min(doc.documentElement.clientHeight, box.bottom);
+    if (inView) show(owner);
     else hide();
   }, true);
   doc.addEventListener("click", (e) => {

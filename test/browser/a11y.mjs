@@ -5,6 +5,7 @@
 // - every text is readable on what is painted behind it (WCAG AA: 4.5:1, or 3:1 for large text; a switched-off control
 //   is left out, as WCAG does);
 // - with "reduce motion" on, nothing keeps moving.
+// And the hint of a control reached with Tab moves along when the page scrolls, and closes when its control is gone.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { VIEWS, ownAddress, standIns } from "./demo.mjs";
@@ -59,14 +60,81 @@ const FAINT = `(() => {
 async function unnamed(page) {
   const cdp = await page.context().newCDPSession(page);
   const { nodes } = await cdp.send("Accessibility.getFullAXTree");
-  await cdp.detach();
   const missing = [];
   for (const n of nodes) {
     const prop = (name) => n.properties?.find((p) => p.name === name)?.value?.value;
-    if (n.ignored || !prop("focusable") || ["RootWebArea", "generic"].includes(n.role?.value)) continue;
+    if (n.ignored || !prop("focusable") || n.role?.value === "RootWebArea") continue;
+    if (n.role?.value === "generic" && await scrollsByItself(cdp, n.backendDOMNodeId)) continue;
     if (!n.name?.value?.trim()) missing.push(`${n.role?.value} without a name`);
   }
+  await cdp.detach();
   return missing;
+}
+
+// Chrome lets the keyboard reach a box that scrolls, also when nobody gave it a tabindex: that one needs no name.
+async function scrollsByItself(cdp, backendNodeId) {
+  const { object } = await cdp.send("DOM.resolveNode", { backendNodeId });
+  const { result } = await cdp.send("Runtime.callFunctionOn", {
+    objectId: object.objectId, returnByValue: true,
+    functionDeclaration: "function () { return !this.hasAttribute('tabindex') && this.scrollHeight > this.clientHeight; }",
+  });
+  return result.value;
+}
+
+const hintOn = (page) => page.evaluate(() => {
+  const tip = document.getElementById("tip");
+  const owner = document.querySelector('[aria-describedby="tip"]');
+  if (!tip.hasAttribute("data-on") || !owner) return null;
+  const [t, o] = [tip.getBoundingClientRect(), owner.getBoundingClientRect()];
+  return { lowest: "lowest" in owner.dataset, gap: Math.round(Math.max(t.top - o.bottom, o.top - t.bottom)) };
+});
+const twoFrames = (page) => page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+async function tabTo(page, selector) {
+  await page.evaluate(() => { document.activeElement?.blur(); });
+  for (let i = 0; i < 80; i++) {
+    await page.keyboard.press("Tab");
+    if (await page.evaluate((s) => document.activeElement.matches(s), selector)) return;
+  }
+  assert.fail(`Tab does not reach ${selector}`);
+}
+
+async function checkPageHint(page, name) {
+  // The lowest control with a hint, so on a phone Tab has to scroll to it.
+  await page.evaluate(FOCUSABLE);
+  await page.evaluate(() => { scrollTo(0, 0); window.__stops.findLast((el) => el.getAttribute("data-tip")).dataset.lowest = ""; });
+  await tabTo(page, "[data-lowest]");
+  await twoFrames(page);
+  const before = await hintOn(page);
+  assert.equal(before?.lowest, true, `${name}: the hint of the control Tab reached is open, also when Tab scrolled to it`);
+  const moved = await page.evaluate(() => { const y = scrollY; scrollBy({ top: y > 40 ? -40 : 40, behavior: "instant" }); return scrollY !== y; });
+  await twoFrames(page);
+  const after = await hintOn(page);
+  assert.equal(after?.lowest, true, `${name}: it stays open while the page scrolls`);
+  assert.ok(after.gap >= 0 && after.gap <= 12, `${name}: and moves along (${after.gap}px away)`);
+  await page.evaluate(() => { delete document.querySelector("[data-lowest]").dataset.lowest; });
+  return moved;
+}
+
+async function checkListHint(page, name) {
+  await page.evaluate(() => { document.getElementById("chatList").style.maxHeight = "8rem"; });
+  await tabTo(page, "#chatList button[data-act]");
+  await twoFrames(page);
+  assert.ok(await hintOn(page), `${name}: a chat button shows its hint`);
+  const gone = await page.evaluate(() => {
+    const list = document.getElementById("chatList");
+    const button = document.activeElement;
+    const box = () => [button.getBoundingClientRect(), list.getBoundingClientRect()];
+    for (const top of [list.scrollHeight, 0]) {
+      list.scrollTo({ top, behavior: "instant" });
+      const [b, l] = box();
+      if (b.bottom <= l.top || b.top >= l.bottom) return true;
+    }
+    return false;
+  });
+  assert.ok(gone, `${name}: the chat scrolled the button out of its box`);
+  await twoFrames(page);
+  assert.equal(await hintOn(page), null, `${name}: the hint closes when the chat scrolls its button away`);
+  await page.evaluate(() => { document.getElementById("chatList").style.maxHeight = ""; });
 }
 
 export async function run({ browser, base, out }) {
@@ -90,18 +158,26 @@ export async function run({ browser, base, out }) {
 
         assert.deepEqual(await page.evaluate(FAINT), [], `${where}: every text is readable`);
         assert.deepEqual(await unnamed(page), [], `${where}: every control has a name`);
-        const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().iterations === Infinity).map((a) => a.animationName));
+        const moving = await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().iterations === Infinity).map((a) => a.animationName || a.effect.target?.id || "script animation"));
         assert.deepEqual(moving, [], `${where}: nothing keeps moving with "reduce motion" on`);
 
         const stops = await page.evaluate(FOCUSABLE);
         await page.evaluate(() => { document.activeElement?.blur(); getSelection().removeAllRanges(); window.scrollTo(0, 0); });
         const visited = new Set();
         const wrong = [];
+        let last = null;
         for (let i = 0; i < stops * 2 + 4 && visited.size < stops; i++) {
           await page.keyboard.press("Tab");
           const focus = await page.evaluate(FOCUS);
-          if (!focus) continue; // past the last control the focus is at the browser itself, and the next Tab starts at the top
-          visited.add(focus.at);
+          if (!focus) {
+            // Past the last control the focus is at the browser itself, and the next Tab starts at the top.
+            if (last && last.at !== stops - 1) wrong.push(`focus lost after: ${last.what}`);
+            last = null;
+            continue;
+          }
+          last = focus;
+          if (focus.at < 0) wrong.push(`unexpected stop: ${focus.what}`);
+          else visited.add(focus.at);
           if (!focus.ring) wrong.push(`no focus ring: ${focus.what}`);
           if (focus.mute) wrong.push(`switched off without saying why: ${focus.what}`);
           if (!focus.seen) wrong.push(`focus outside the screen: ${focus.what}`);
@@ -125,6 +201,8 @@ export async function run({ browser, base, out }) {
       await press("#speechBtn");
       await page.waitForFunction(() => document.querySelector("#speechBtn").dataset.state === "ok");
       await look("setup filled in");
+      const moved = await checkPageHint(page, name);
+      if (options.hasTouch) assert.ok(moved, `${name}: the page is long enough to scroll`);
       await press("#goBtn");
       await page.locator("#runBtn").waitFor();
       await look("the show before Start");
@@ -132,11 +210,13 @@ export async function run({ browser, base, out }) {
       await page.clock.fastForward(50_000);
       await press("#askedBtn");
       await look("the running show");
+      await checkListHint(page, name);
       await press("#endBtn");
       await page.locator("#reportTitle").waitFor();
       await look("the report");
     } finally { await context.close(); }
   }));
+  checks.push("a hint opened with Tab moves along with the page, and closes when its list scrolls the control away");
 
   return { checks, screenshots };
 }
