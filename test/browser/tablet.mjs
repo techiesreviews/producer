@@ -22,6 +22,7 @@ const pairSockets = () => {
   window.__pairSizes = [];
   window.__pair = { lines, got: (id, kind, value) => {
     const ws = lines.get(id);
+    if (kind === "message" && value.includes('"screen"')) window.__screen = value;
     if (kind === "message") ws.dispatchEvent(new MessageEvent("message", { data: value }));
     else if (ws.readyState !== 3) { ws.readyState = 3; ws.dispatchEvent(Object.assign(new Event("close"), { code: value })); }
   } };
@@ -51,7 +52,9 @@ async function openPage(browser, base, site, options, path = "") {
   const problems = [];
   page.on("pageerror", (e) => problems.push(e.message));
   const tell = (id, kind, value) => page.evaluate((a) => window.__pair.got(...a), [id, kind, value]).catch(() => { /* the page is closing */ });
+  let gate = null; // while it is there, no connection comes back
   await page.exposeFunction("__pairOpen", async (id, protocols) => {
+    await gate;
     lines.set(id, await site.open(protocols, { message: (text) => tell(id, "message", text), close: (code) => tell(id, "close", code) }));
   });
   await page.exposeFunction("__pairSend", (id, text) => { lines.get(id).send(text); });
@@ -59,7 +62,9 @@ async function openPage(browser, base, site, options, path = "") {
   await page.addInitScript(standIns);
   await page.addInitScript(pairSockets);
   await page.goto(`${base}/${path}`);
-  return { context, page, problems, drop: () => [...lines.values()].at(-1).drop() };
+  return { context, page, problems, drop: () => [...lines.values()].at(-1).drop(),
+    /** Drops the line and keeps it down until the returned function is called. */
+    away() { let back; gate = new Promise((done) => { back = () => { gate = null; done(); }; }); [...lines.values()].at(-1).drop(); return back; } };
 }
 
 const words = (page, id, text) => page.waitForFunction(([i, t]) => document.getElementById(i).textContent.includes(t), [id, text], { timeout: 5000 })
@@ -240,10 +245,29 @@ async function longWords({ browser, base, out, screenshots }) {
     await pad.page.locator("#padAlts .alt").last().focus();
     const focused = () => pad.page.evaluate(() => document.activeElement.querySelector(".alt__q")?.lastChild.data);
     assert.equal(await focused(), "What comes next?");
-    await pad.drop();
+    // The rows change by themselves: a viewer's question comes in front, and later all rows are gone.
+    const redraw = (alts) => pad.page.evaluate((next) => {
+      const screen = JSON.parse(window.__screen);
+      screen.card.alts = [...next, ...(next.length ? screen.card.alts : [])];
+      window.__pair.got([...window.__pair.lines.keys()].at(-1), "message", JSON.stringify(screen));
+    }, alts);
+    const real = await pad.page.evaluate(() => window.__screen);
+    await pad.page.locator("#padAlts .alt").first().focus();
+    const second = await focused();
+    await redraw([{ act: "pick", text: "Who pays?", why: "AI pick", chip: null }]);
+    assert.equal(await pad.page.locator("#padAlts .alt").count(), 3);
+    assert.equal(await focused(), second, "a row that comes in front does not take the focus");
+    await redraw([]);
+    assert.equal(await pad.page.evaluate(() => document.activeElement.id), "padAsked", "no rows left: Asked");
+    await pad.page.evaluate((text) => window.__pair.got([...window.__pair.lines.keys()].at(-1), "message", text), real);
+    await pad.page.locator("#padAlts .alt").last().focus();
+    const back = pad.away();
     await words(pad.page, "padLinkText", "Reconnecting");
     assert.deepEqual(await rtl(), ["rtl", 1], "a resting Hebrew question keeps its direction");
     assert.equal(await focused(), "What comes next?", "the focus stays on its row while the computer is away");
+    await pad.page.locator("#padAlts .alt").last().tap({ force: true }); // a switched-off row: Playwright would wait for it
+    assert.match(await pad.page.locator("#tip[data-on]").textContent(), /not connected right now/, "a resting row says why");
+    back();
     const gap = await pad.page.locator("#padAlts .alt__q").filter({ hasText: "מה למדת" }).evaluate((el) => {
       const words = document.createRange();
       words.selectNodeContents(el.lastChild);
@@ -252,6 +276,7 @@ async function longWords({ browser, base, out, screenshots }) {
     assert.ok(gap >= 5, `the "i" stands clear of the Hebrew words (${gap}px)`);
     await pad.page.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
     assert.equal(await focused(), "What comes next?", "and when it is back");
+    assert.equal(await pad.page.locator("#tip[data-on]").count(), 0, "the old reason does not stay on a row that is ready again");
     await pad.page.locator("#padAsked").tap();
     await words(pad.page, "padMain", "מה למדת");
     await words(desk.page, "qMain", "מה למדת");

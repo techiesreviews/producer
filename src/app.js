@@ -15,6 +15,7 @@ import { createQuestions, isThinking, suggestButton, THINK_MS, thinkLight, turns
 import { findQuestions, markWords } from "./find.mjs";
 import { buildReport, REPORT_EMPTY, REPORT_WAIT_MS, reportFileName, reportMarkdown } from "./report.mjs";
 import { installTooltip } from "./ui/tooltip.mjs";
+import { keepRowFocus } from "./ui/rows.mjs";
 import { AGENT_WAYS, LOCK_TIP, mcpLine, NO_MCP_TIP, TEST_TIP } from "./agent-ways.mjs";
 import { connectMessage } from "./agent-message.mjs";
 import { createShowPlan } from "./showplan.mjs";
@@ -959,7 +960,7 @@ function renderCard() {
     ];
   const altsKey = JSON.stringify(rows);
   if (altsKey !== asking.alts) {
-    const focused = [...altsBox.children].indexOf(document.activeElement);
+    const refocus = keepRowFocus(altsBox, askedBtn);
     asking.alts = altsKey;
     altsBox.replaceChildren(...rows.map((r) => {
       const b = make("button", "alt");
@@ -972,7 +973,7 @@ function renderCard() {
       if (r.why) b.append(Object.assign(make("span", "alt__why", r.why), { dir: "auto" }));
       return b;
     }));
-    if (focused >= 0) (altsBox.children[focused] ?? altsBox.lastElementChild ?? askedBtn).focus();
+    refocus();
   }
 
   if (solo) void prompter.project(!viewer && !picked ? coaching.view() : null);
@@ -1880,7 +1881,7 @@ for (const el of [document.querySelector(".top"), $("live"), $("report")]) table
 // The tablet: types the code, then draws what comes and sends the taps.
 const joinBtn = $("joinBtn");
 const joinIn = $("joinIn");
-const tablet = createTabletScreen({ $, send: (tap) => joining.send(tap), leave: () => joining.stop() });
+const tablet = createTabletScreen({ $, tooltip, send: (tap) => joining.send(tap), leave: () => joining.stop() });
 const joining = createPairLink({
   side: PAIR_SIDE.tablet,
   socket: pairSocket,
