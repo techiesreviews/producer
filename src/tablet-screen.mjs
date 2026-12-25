@@ -7,6 +7,7 @@ export const TABLET_QUIET_MS = 1_500;
 export const TABLET_SURE_MS = 4_000;
 /** A tap shows as busy until the computer's answer, at most this long. */
 const TABLET_BUSY_MS = 1_500;
+const AWAY = "Your computer is not connected right now.";
 
 /** `$` finds an element by id; send(tap) returns whether it went out; leave() disconnects. */
 export function createTabletScreen({ $, send, leave, timers = globalThis }) {
@@ -48,14 +49,22 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
       words.textContent = question;
     });
   }
+  const offMark = () => Object.assign(node("span", "off-mark", "i"), { ariaHidden: "true" });
+  /** Without the computer a control rests, with the round "i" and the reason; with it, it is ready again. */
+  function rests(el, place = el) {
+    const mark = place.querySelector(".off-mark");
+    if (linked) { mark?.remove(); el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); return; }
+    if (!mark) place.prepend(offMark(), " ");
+    el.setAttribute("aria-disabled", "true");
+    el.dataset.tip = AWAY;
+  }
   /** A button as the computer has it: its words, and switched off with the reason. */
   function button(el, { text, off = "" }, className) {
-    const reason = linked ? off : "Your computer is not connected right now.";
-    const mark = Object.assign(node("span", "off-mark", "i"), { ariaHidden: "true" });
+    const reason = linked ? off : AWAY;
     const key = `${text}|${reason}`;
     if (el.dataset.drawn !== key) {
       el.dataset.drawn = key;
-      el.replaceChildren(...(reason ? [mark, " "] : []), text);
+      el.replaceChildren(...(reason ? [offMark(), " "] : []), text);
       if (reason) { el.setAttribute("aria-disabled", "true"); el.dataset.tip = reason; } else { el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); }
     }
     if (className && el.className !== className) el.className = className;
@@ -81,6 +90,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
         row.append(Object.assign(node("span", "alt__q", alt.text), { dir: "auto" }));
         row.append(alt.chip ? node("span", alt.chip.accent ? "chip chip--accent" : "chip", alt.chip.text) : node("span", "tb tb--primary alt__use", "Use"));
         if (alt.why) row.append(Object.assign(node("span", "alt__why", alt.why), { dir: "auto" }));
+        rests(row, row.firstChild);
         row.addEventListener("click", () => tap(row, { do: "alt", act: alt.act, text: alt.text }));
         return row;
       }));
@@ -92,6 +102,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     $("padLight").setAttribute("aria-label", agent.says);
     button($("padSuggest"), agent.suggest);
     $("padSuggest").toggleAttribute("data-thinks", agent.suggest.busy);
+    rests($("padSlow"));
     $("padSlow").setAttribute("aria-checked", String(agent.slow));
     write("padTurns", agent.turns);
   }
@@ -109,7 +120,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
         const row = node("li", "run");
         const bar = node("span", "run__bar");
         bar.append(document.createElement("i"));
-        row.append(node("span", "run__name", r.name), node("span", "run__t num"), bar);
+        row.append(Object.assign(node("span", "run__name", r.name), { dir: "auto" }), node("span", "run__t num"), bar);
         return row;
       }));
     }
@@ -150,7 +161,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     button($("padStop"), { text: "Stop" });
     $("padEnd").hidden = !live;
     if (linked) { $("padEnd").removeAttribute("aria-disabled"); $("padEnd").removeAttribute("data-tip"); }
-    else { unsure($("padEnd")); $("padEnd").setAttribute("aria-disabled", "true"); $("padEnd").dataset.tip = "Your computer is not connected right now."; }
+    else { unsure($("padEnd")); $("padEnd").setAttribute("aria-disabled", "true"); $("padEnd").dataset.tip = AWAY; }
   }
 
   function draw() {

@@ -2,6 +2,7 @@
 // Worker and room (test/pair-kit.mjs). The computer's microphone and agent are the demo suite's stand-ins.
 import assert from "node:assert/strict";
 import { join } from "node:path";
+import { PAIR_LIMITS } from "../../src/pair-protocol.mjs";
 import { pairSite } from "../pair-kit.mjs";
 import { FAINT, unnamed } from "./a11y.mjs";
 import { ownAddress, standIns } from "./demo.mjs";
@@ -18,6 +19,7 @@ const pairSockets = () => {
   const Other = window.WebSocket;
   const lines = new Map();
   let next = 0;
+  window.__pairSizes = [];
   window.__pair = { lines, got: (id, kind, value) => {
     const ws = lines.get(id);
     if (kind === "message") ws.dispatchEvent(new MessageEvent("message", { data: value }));
@@ -29,9 +31,9 @@ const pairSockets = () => {
       const ws = Object.assign(new EventTarget(), { readyState: 0 });
       const id = ++next;
       lines.set(id, ws);
-      ws.send = (text) => { window.__pairSend(id, text); };
+      ws.send = (text) => { window.__pairSizes.push(text.length); window.__pairSend(id, text); };
       ws.close = () => { if (ws.readyState !== 3) { ws.readyState = 3; window.__pairClose(id); } };
-      window.__pairOpen(id, protocols).then(() => { if (ws.readyState === 0) ws.readyState = 1; });
+      window.__pairOpen(id, protocols).then(() => { if (ws.readyState === 0) { ws.readyState = 1; ws.dispatchEvent(new Event("open")); } });
       return ws;
     }
   };
@@ -106,6 +108,8 @@ export async function run({ browser, base, out }) {
       await words(computer, "pairBtn", "Tablet connected");
       await words(tablet, "padWaitTitle", "Connected");
       assert.ok(await computer.locator("#pairCode").isHidden(), `${name}: the used code goes`);
+      assert.ok(await computer.locator("#secondBtn").isHidden(), `${name}: a paired computer is not a tablet too`);
+      assert.equal(await tablet.evaluate(() => document.activeElement.id), "padWaitTitle", `${name}: the focus moves on with the screen`);
       assert.equal(await tablet.evaluate(() => window.__awake), true, `${name}: the tablet's screen stays on`);
       const again = await openPage(browser, base, site, options, "#join");
       await again.page.locator("#joinIn").fill(code);
@@ -165,8 +169,12 @@ export async function run({ browser, base, out }) {
       await words(tablet, "padLinkText", "Reconnecting");
       await words(computer, "pairBtn", "Tablet is away");
       assert.equal(await tablet.locator("#padAsked").getAttribute("aria-disabled"), "true", `${name}: no taps without the computer`);
+      const resting = await tablet.locator("#padAlts .alt, #padSlow").evaluateAll((all) => all.map((el) => [el.getAttribute("aria-disabled"), el.dataset.tip, el.querySelectorAll(".off-mark").length]));
+      assert.ok(resting.length > 1);
+      for (const one of resting) assert.deepEqual(one, ["true", "Your computer is not connected right now.", 1], `${name}: the rows and Slow down rest too, and say why`);
       await words(tablet, "padLinkText", "Computer");
       await tablet.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
+      assert.equal(await tablet.locator("#pad .off-mark, #pad .alt[aria-disabled], #padSlow[aria-disabled]").evaluateAll((all) => all.filter((el) => !el.closest("#padSuggest")).length), 0, `${name}: and everything is ready again`);
 
       // The end asks twice, and the report stays on the computer.
       await tap("padEnd");
@@ -180,7 +188,7 @@ export async function run({ browser, base, out }) {
       // Disconnect on the tablet, twice pressed: both sides know, the words are gone and the server keeps nothing.
       await tap("padLink");
       await tap("padLink");
-      await words(computer, "pairBtn", "Pair a tablet");
+      await words(computer, "pairBtn", "Pairing ended · pair again");
       await tablet.locator("#joinTitle").waitFor();
       assert.equal(await tablet.evaluate(() => window.__awake), false, `${name}: the tablet may sleep again`);
       const left = await tablet.evaluate(() => document.body.innerText + document.getElementById("pad").textContent + JSON.stringify([{ ...localStorage }, { ...sessionStorage }, document.cookie]));
@@ -190,6 +198,47 @@ export async function run({ browser, base, out }) {
       checks.push(`${name}: pairs once with a code, shows the show, a touch acts on both screens within a second, comes back after a dropped network, and disconnects clean`);
     } finally { await Promise.all([desk.context.close(), pad.context.close()]); }
   }));
-
+  checks.push(await longWords({ browser, base, out, screenshots }));
   return { checks, screenshots };
+}
+
+/** The longest show on the smallest screen: nothing sticks out, Asked still works, and it fits the room's limit. */
+async function longWords({ browser, base, out, screenshots }) {
+  const long = (words, size) => words.repeat(Math.ceil(size / words.length)).slice(0, size).trim();
+  const first = `Why did you  pick\tthis ${long("rather long question about everything ", 670)}?`; // two spaces and a tab, as pasted
+  const plan = [`Show: ${long("Showname", 80)}`, `Guest: ${long("Guestname", 80)}`, ...Array.from({ length: 40 }, (_, i) => `3 Part ${i + 1} ${long("about something ", 70)}`), `1. ${first}`, "2. מה למדת מהשנה הראשונה?", "3. What comes next?"].join("\n");
+  const site = pairSite({ ip: "203.0.113.210" });
+  const desk = await openPage(browser, base, site, { viewport: { width: 1366, height: 900 } });
+  const pad = await openPage(browser, base, site, { viewport: { width: 390, height: 844 }, colorScheme: "dark", isMobile: true, hasTouch: true });
+  try {
+    await desk.page.locator("#planBtn").click();
+    await desk.page.locator("#planIn").fill(plan);
+    await desk.page.locator('#modeSeg [data-v="guest"]').click();
+    await desk.page.locator("#pairBtn").click();
+    await words(desk.page, "pairBtn", "Waiting for tablet");
+    await pad.page.locator("#secondBtn").tap();
+    await pad.page.locator("#joinIn").fill(await desk.page.locator("#pairCode").textContent());
+    await pad.page.locator("#joinBtn").tap();
+    await words(desk.page, "pairBtn", "Tablet connected");
+    await desk.page.locator("#manualBtn").click();
+    await words(pad.page, "padMain", "Why did you pick this");
+    assert.match(await pad.page.locator("#padMain").textContent(), /…$/, "a cut question says so");
+    assert.equal(await pad.page.locator("#padList .run").count(), 40);
+    const size = await desk.page.evaluate(() => Math.max(...window.__pairSizes));
+    assert.ok(size > 1000 && size < PAIR_LIMITS.host, `the longest show fits what the room passes on (${size})`);
+    const file = join(out, "tablet-phone-dark-long-words.png");
+    await pad.page.screenshot({ path: file });
+    screenshots.push(file);
+    assert.deepEqual(await pad.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll("#pad *, .top *")].filter((el) => el.checkVisibility() && !el.closest(".sr") && el.getBoundingClientRect().right > innerWidth + 1).map((el) => el.id || el.className)]), [true, []], "long words: nothing sticks out sideways");
+    await pad.page.locator("#padAsked").tap();
+    await words(pad.page, "padMain", "מה למדת");
+    await words(desk.page, "qMain", "מה למדת");
+
+    // The tablet's page goes away for good: the computer hears it, rather than waiting for a tablet that cannot come back.
+    // (The stand-in line dies with the page, so the page is told it leaves; a real reload was tried on the test version.)
+    await pad.page.evaluate(() => { dispatchEvent(new PageTransitionEvent("pagehide")); });
+    await words(desk.page, "pairBtn", "Pairing ended");
+    assert.deepEqual(site.stored().filter((kept) => Object.keys(kept).length), [], "and the server keeps nothing");
+    return "phone-dark: an 80-letter show name, a 700-letter question with a tab, a Hebrew question and 40 parts fit, Asked works, and a closed tablet page ends the pairing";
+  } finally { await Promise.all([desk.context.close(), pad.context.close()]); }
 }

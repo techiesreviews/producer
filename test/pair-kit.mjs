@@ -56,7 +56,7 @@ export function nodeSockets(site) {
     const ready = site.open(protocols, {
       message: (data) => { if (ws.readyState < 2) ws.dispatchEvent(new MessageEvent("message", { data })); },
       close: (code) => { if (ws.readyState === 3) return; ws.readyState = 3; ws.dispatchEvent(Object.assign(new Event("close"), { code })); },
-    }).then((line) => { ws.line = line; if (ws.readyState === 0) ws.readyState = 1; return line; });
+    }).then((line) => { ws.line = line; if (ws.readyState === 0) { ws.readyState = 1; ws.dispatchEvent(new Event("open")); } return line; });
     ws.send = (text) => { ready.then((line) => line.send(text)); };
     ws.close = () => { if (ws.readyState === 3) return; ws.readyState = 3; ready.then((line) => line.close()); };
     ws.drop = () => ready.then((line) => line.drop());

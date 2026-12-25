@@ -21,6 +21,8 @@ export function readPairProtocols(header) {
   if (!parts.includes(PAIR_PROTOCOL) || !Object.values(PAIR_SIDE).includes(side)) return null;
   if ((code && !isPairCode(code)) || (ticket && !/^[A-Za-z0-9_-]{43}$/.test(ticket))) return null;
   if ((side === PAIR_SIDE.tablet || ticket) && !code) return null;
+  // A computer never picks its code: the answer to a guessed one would tell whether it is in use.
+  if (side === PAIR_SIDE.host && code && !ticket) return null;
   return { side, code, ticket };
 }
 

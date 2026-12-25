@@ -5,12 +5,18 @@
 /** Changes this close together travel as one. */
 export const TABLET_SEND_MS = 120;
 const TABLET_TEXT_MAX = 600;
+const TABLET_NAME_MAX = 120;
 
-const tabletText = (text) => String(text ?? "").replace(/\s+/g, " ").trim().slice(0, TABLET_TEXT_MAX);
+function tabletText(text, max = TABLET_TEXT_MAX) {
+  const clean = String(text ?? "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max - 1)}…` : clean;
+}
+/** What a card is known by, short enough for a tap. It comes back as it went, so it is never cleaned up. */
+export const tabletKey = (key) => (key ?? "").slice(0, TABLET_TEXT_MAX);
 /** A button's own words, without the round "i" of a switched-off one. */
 const tabletWords = (el) => tabletText([...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join(""));
 const tabletButton = (el) => ({ text: tabletWords(el), off: el.getAttribute("aria-disabled") === "true" ? tabletText(el.dataset.tip) || "Not now." : "", busy: el.dataset.state === "busy" });
-const tabletPart = (row) => (row ? tabletWords(row.querySelector(".run__name")) : "");
+const tabletPart = (row) => (row ? tabletText(tabletWords(row.querySelector(".run__name")), TABLET_NAME_MAX) : "");
 
 /** What the tablet draws, read from the page. `$` finds an element by id; `phase` is setup, live or ended. */
 export function readTabletScreen($, { phase, key }) {
@@ -30,14 +36,14 @@ export function readTabletScreen($, { phase, key }) {
     },
     card: {
       title: tabletText($("nextTitle").textContent),
-      key: key ?? "",
+      key: tabletKey(key),
       main: tabletText($("qMain").textContent),
       empty: $("qMain").hasAttribute("data-empty"),
       why: $("qWhy").hidden ? "" : tabletText($("qWhy").textContent),
       source: $("qSrc").parentElement.hidden ? null : chip($("qSrc")),
       asked: tabletButton($("askedBtn")),
       skip: tabletButton($("skipBtn")),
-      alts: [...$("alts").children].map((b) => ({ act: b.dataset.act, text: tabletText(b.querySelector(".alt__q").textContent), why: tabletText(b.querySelector(".alt__why")?.textContent), chip: chip(b.querySelector(".chip")) })),
+      alts: ($("alts").hidden ? [] : [...$("alts").children]).map((b) => ({ act: b.dataset.act, text: tabletText(b.querySelector(".alt__q").textContent), why: tabletText(b.querySelector(".alt__why")?.textContent), chip: chip(b.querySelector(".chip")) })),
     },
     agent: $("nextFoot").hidden ? null : {
       light: $("thinkDot").className, says: $("thinkDot").getAttribute("aria-label") ?? "",
@@ -61,7 +67,7 @@ export function pressForTablet($, tap, { phase, key }) {
   if (phase !== "live") return false;
   switch (tap?.do) {
     case "asked": case "skip":
-      return Boolean(key) && tap.key === tabletText(key) && press($(tap.do === "asked" ? "askedBtn" : "skipBtn"));
+      return Boolean(key) && tap.key === tabletKey(key) && press($(tap.do === "asked" ? "askedBtn" : "skipBtn"));
     case "alt": {
       const row = [...$("alts").children].find((b) => b.dataset.act === tap.act && tabletText(b.querySelector(".alt__q").textContent) === tap.text);
       return row ? press(row) : false;

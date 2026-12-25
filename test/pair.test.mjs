@@ -44,7 +44,7 @@ test("the socket's subprotocols carry the side, the code and the ticket, and not
   const ticket = "t".repeat(43);
   assert.deepEqual(readPairProtocols(pairProtocols({ side: "host" }).join(", ")), { side: "host", code: "", ticket: "" });
   assert.deepEqual(readPairProtocols(pairProtocols({ side: "tablet", code: CODE, ticket }).join(", ")), { side: "tablet", code: CODE, ticket });
-  for (const bad of ["", "producer, s.host", "producer-pair", "producer-pair, s.guest", "producer-pair, s.tablet", "producer-pair, s.tablet, c.nope", `producer-pair, s.host, k.${ticket}`, `producer-pair, s.host, c.${CODE}, k.short`]) {
+  for (const bad of ["", "producer, s.host", "producer-pair", "producer-pair, s.guest", "producer-pair, s.tablet", "producer-pair, s.tablet, c.nope", `producer-pair, s.host, c.${CODE}`, `producer-pair, s.host, k.${ticket}`, `producer-pair, s.host, c.${CODE}, k.short`]) {
     assert.equal(readPairProtocols(bad), null, bad);
   }
 });
@@ -161,7 +161,7 @@ test("/api/pair: a new code per computer, drawn again when it is in use; other s
   assert.equal(env.rooms.length, 2);
   assert.notEqual(env.rooms[0].code, env.rooms[1].code);
   assert.ok(env.rooms.every((r) => isPairCode(r.code) && /^[0-9a-f]{64}$/.test(r.name) && r.name !== r.code));
-  for (const [headers, status] of [[{ Origin: "https://elsewhere.example" }, 403], [{ Origin: "" }, 403], [{ Upgrade: "" }, 426], [{ "Sec-WebSocket-Protocol": "producer" }, 401]]) {
+  for (const [headers, status] of [[{ Origin: "https://elsewhere.example" }, 403], [{ Origin: "" }, 403], [{ Upgrade: "" }, 426], [{ "Sec-WebSocket-Protocol": "producer" }, 401], [{ "Sec-WebSocket-Protocol": `producer-pair, s.host, c.${CODE}` }, 401]]) {
     const untouched = site();
     assert.equal((await ask(untouched, pairProtocols({ side: "host" }), headers)).status, status);
     assert.equal(untouched.rooms.length, 0);

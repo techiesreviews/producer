@@ -1841,8 +1841,9 @@ const pairing = createPairLink({
   socket: pairSocket,
   onChange(view) {
     renderPairing(view);
-    if (view.state === "on") tabletSender.fresh(); else tabletSender.stop();
+    if (view.state !== "on") tabletSender.stop();
   },
+  onFresh: () => tabletSender.fresh(),
   onMessage(tap) {
     if (tap.type !== "tap") return;
     // A hidden tab is slowed down by the browser: its clock and card are drawn again before they are read.
@@ -1860,11 +1861,13 @@ function renderPairing({ state, code }) {
     lost: ["busy", off, "Reconnecting…"],
     failed: ["error", "Check your connection.", "No code · try again"],
     tries: ["error", "Wait a minute first.", "Too many tries · try again"],
+    ended: ["error", `The tablet disconnected, or nobody used the code in time. ${PAIR_HOW}`, "Pairing ended · pair again"],
   }[state] ?? [null, PAIR_HOW, "Pair a tablet"];
   label(pairBtn, look, tip, ...(look === "busy" ? [dot("think"), text] : [text]));
   $("pairCode").hidden = state !== "waiting";
   $("pairCode").textContent = state === "waiting" ? showPairCode(code) : "";
   done("sTablet", state === "on");
+  $("secondBtn").hidden = ["opening", "waiting", "on", "away", "lost"].includes(state); // one page is never both screens
 }
 renderPairing(pairing.view());
 pairBtn.addEventListener("click", () => {
@@ -1888,8 +1891,10 @@ let joined = false;
 function renderJoining(state) {
   const here = ["on", "away", "lost"].includes(state);
   if (here) {
-    if (!joined) { joined = true; joinIn.value = ""; $("join").hidden = true; $("topPad").hidden = false; }
+    const first = !joined;
+    if (first) { joined = true; joinIn.value = ""; $("join").hidden = true; $("topPad").hidden = false; }
     tablet.link(state);
+    if (first) $("padWaitTitle").focus(); // Join, which had the focus, is gone
     stayAwake();
     return;
   }
@@ -1954,7 +1959,7 @@ function letSleep() {
 const wakeLinks = () => { pairing.wake(); joining.wake(); stayAwake(); };
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") wakeLinks(); });
 addEventListener("online", wakeLinks);
-addEventListener("pagehide", () => pairing.stop());
+addEventListener("pagehide", () => { pairing.stop(); joining.stop(); }); // the tickets go with the page: it could not come back
 
 addEventListener("beforeunload", (event) => {
   if (losesOnLeave({ phase, report: ending.md, saved: ending.saved })) event.preventDefault();

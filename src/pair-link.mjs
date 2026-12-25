@@ -6,14 +6,18 @@ import { RELAY_CLOSE } from "./protocol.mjs";
 /** The room answers this keepalive itself. No sign of life for two of them: the network is gone, so connect again. */
 export const PAIR_PING_MS = 20_000;
 const PAIR_RETRY_MAX_MS = 10_000;
+/** Tries to tell the room that this side disconnected while its network was away: about five minutes. */
+const PAIR_BYE_TRIES = 30;
+const pairWait = (tries) => Math.min(PAIR_RETRY_MAX_MS, 500 * 2 ** tries);
 
 /**
- * createPairLink({ side, socket(protocols), onChange(view), onMessage(message), timers }). view() is { state, code }:
+ * createPairLink({ side, socket(protocols), onChange(view), onFresh(), onMessage(message), timers }). view() is { state, code }:
  * off; opening (asking for a code, or trying one); waiting (a computer's code nobody typed yet); on (both sides are here);
  * away (the other side dropped off); lost (this side did, and tries again); failed (no connection at all); refused (no
- * such code); tries (too many codes typed); ended (either side disconnected, or the time is up).
+ * such code); tries (too many codes typed); ended (either side disconnected, or the time is up). onFresh() is called each
+ * time the other side comes in, also when this side never noticed it was gone: its page may have missed something.
  */
-export function createPairLink({ side, socket, onChange = () => {}, onMessage = () => {}, timers = globalThis }) {
+export function createPairLink({ side, socket, onChange = () => {}, onFresh = () => {}, onMessage = () => {}, timers = globalThis }) {
   let state = "off";
   let code = "";
   let ticket = "";
@@ -48,7 +52,7 @@ export function createPairLink({ side, socket, onChange = () => {}, onMessage = 
     if (!ticket) return rest("failed");
     set("lost");
     timers.clearTimeout(retryTimer);
-    retryTimer = timers.setTimeout(open, Math.min(PAIR_RETRY_MAX_MS, 500 * 2 ** retry++));
+    retryTimer = timers.setTimeout(open, pairWait(retry++));
   }
   function heard(message) {
     if (message?.type === "code" || message?.type === "joined") {
@@ -57,12 +61,33 @@ export function createPairLink({ side, socket, onChange = () => {}, onMessage = 
     } else if (message?.type === "other") {
       met ||= message.on;
       set(message.on ? "on" : met || side === PAIR_SIDE.tablet ? "away" : "waiting");
+      if (message.on) onFresh();
     } else if (message?.type !== "pong") onMessage(message);
+  }
+  /** Tells the room it is over, on this socket or (with a ticket) on a new one, until it is told. */
+  function goodbye(held, sock, tries = 0) {
+    let done = false;
+    const end = () => {
+      done = true;
+      try { sock.send('{"type":"end"}'); sock.close(1000, "bye"); } catch { /* closed */ }
+    };
+    const again = () => {
+      if (done || !held.ticket || tries >= PAIR_BYE_TRIES) return;
+      done = true;
+      timers.setTimeout(() => goodbye(held, connect(held), tries + 1), pairWait(tries));
+    };
+    if (!sock) return again();
+    if (sock.readyState === 1) return end();
+    sock.addEventListener("open", end);
+    sock.addEventListener("close", again);
+  }
+  function connect(held) {
+    try { return socket(pairProtocols({ side, ...held })); } catch { return null; }
   }
   function open() {
     timers.clearTimeout(retryTimer);
-    let sock;
-    try { sock = socket(pairProtocols({ side, code, ticket })); } catch { return dropped(); }
+    const sock = connect({ code, ticket });
+    if (!sock) return dropped();
     ws = sock;
     alive = true;
     timers.clearInterval(pingTimer);
@@ -98,8 +123,11 @@ export function createPairLink({ side, socket, onChange = () => {}, onMessage = 
     },
     /** Disconnects both sides: the room is erased and the code and tickets are worth nothing. */
     stop() {
-      try { if (ws?.readyState === 1) ws.send('{"type":"end"}'); } catch { /* closed */ }
+      const held = { code, ticket };
+      const sock = ws?.readyState < 2 ? ws : null;
+      if (sock) ws = null; // goodbye closes it, once the room heard
       rest("off");
+      if (sock || held.ticket) goodbye(held, sock ?? connect(held));
     },
     /** The network or the page is back: try now rather than when the wait is over. */
     wake() {
