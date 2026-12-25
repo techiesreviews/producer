@@ -8,6 +8,8 @@ export const PAIR_PING_MS = 20_000;
 const PAIR_RETRY_MAX_MS = 10_000;
 /** Tries to tell the room that this side disconnected while its network was away: about five minutes. */
 const PAIR_BYE_TRIES = 30;
+/** The room answers a goodbye by closing the socket. No answer in this time: the network is gone. */
+const PAIR_BYE_MS = 5_000;
 const pairWait = (tries) => Math.min(PAIR_RETRY_MAX_MS, 500 * 2 ** tries);
 
 /**
@@ -64,22 +66,25 @@ export function createPairLink({ side, socket, onChange = () => {}, onFresh = ()
       if (message.on) onFresh();
     } else if (message?.type !== "pong") onMessage(message);
   }
-  /** Tells the room it is over, on this socket or (with a ticket) on a new one, until it is told. */
+  /** Tells the room it is over, on this socket or (with a ticket) on a new one, until the room confirms it. */
   function goodbye(held, sock, tries = 0) {
     let done = false;
-    const end = () => {
-      done = true;
-      try { sock.send('{"type":"end"}'); sock.close(1000, "bye"); } catch { /* closed */ }
-    };
     const again = () => {
-      if (done || !held.ticket || tries >= PAIR_BYE_TRIES) return;
+      if (done) return;
       done = true;
-      timers.setTimeout(() => goodbye(held, connect(held), tries + 1), pairWait(tries));
+      if (held.ticket && tries < PAIR_BYE_TRIES) timers.setTimeout(() => goodbye(held, connect(held), tries + 1), pairWait(tries));
+    };
+    const end = () => {
+      try { sock.send('{"type":"end"}'); } catch { /* closed: its close event tries again */ }
+      timers.setTimeout(() => {
+        if (done) return;
+        again();
+        try { sock.close(1000, "bye"); } catch { /* closed */ }
+      }, PAIR_BYE_MS);
     };
     if (!sock) return again();
-    if (sock.readyState === 1) return end();
-    sock.addEventListener("open", end);
-    sock.addEventListener("close", again);
+    sock.addEventListener("close", (e) => { if (e.code === RELAY_CLOSE.ended || e.code === PAIR_CLOSE.refused) done = true; else again(); });
+    if (sock.readyState === 1) end(); else sock.addEventListener("open", end);
   }
   function connect(held) {
     try { return socket(pairProtocols({ side, ...held })); } catch { return null; }
