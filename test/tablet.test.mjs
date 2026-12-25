@@ -6,7 +6,7 @@ import { fakeTimers } from "./fakes.mjs";
 import { nodeSockets, pairSite } from "./pair-kit.mjs";
 import { createPairLink, PAIR_PING_MS } from "../src/pair-link.mjs";
 import { isPairCode, PAIR_CODE_MS, PAIR_LIMITS, PAIR_SIDE } from "../src/pair-protocol.mjs";
-import { createTabletSender, pressForTablet, tabletKey, TABLET_SEND_MS } from "../src/tablet-host.mjs";
+import { createTabletSender, pressForTablet, tabletKey, tabletText, TABLET_SEND_MS } from "../src/tablet-host.mjs";
 
 let clients = 0;
 /** Long enough for the scrambling (which runs beside this thread) and the messages after it. */
@@ -17,8 +17,8 @@ function side(name, site, now) {
   const timers = fakeTimers(now);
   const states = [];
   const heard = [];
-  const it = { net, timers, states, heard, fresh: 0, offline: false };
-  const socket = (protocols) => { if (it.offline) throw new Error("offline"); return net.socket(protocols); };
+  const it = { net, timers, states, heard, fresh: 0, tried: 0, offline: false };
+  const socket = (protocols) => { it.tried += 1; if (it.offline) throw new Error("offline"); return net.socket(protocols); };
   it.link = createPairLink({ side: name, socket, timers, onChange: (v) => states.push(v.state), onFresh: () => { it.fresh += 1; }, onMessage: (m) => heard.push(m) });
   return it;
 }
@@ -154,7 +154,11 @@ test("a goodbye gives up after about five minutes without a network: the room th
   await tablet.net.made.at(-1).drop();
   await rest();
   tablet.link.stop();
-  for (let i = 0; i < 40; i++) await tablet.timers.tick(10_000);
+  for (let i = 0; i < 24; i++) await tablet.timers.tick(10_000);
+  const before = tablet.tried;
+  await tablet.timers.tick(10_000);
+  assert.ok(tablet.tried > before, "after four minutes it still tries");
+  for (let i = 0; i < 15; i++) await tablet.timers.tick(10_000);
   tablet.offline = false;
   const made = tablet.net.made.length;
   await tablet.timers.tick(60_000);
@@ -228,6 +232,14 @@ test("the sender: a change goes at once, more changes travel as one, and the sam
   assert.deepEqual(sent, [1, 3, 4], "a screen that did not get out is sent later");
   sender.fresh();
   assert.deepEqual(sent, [1, 3, 4, 4], "a tablet that comes back gets all of it");
+});
+
+test("a text that is too long is cut with a mark, never in the middle of a character", () => {
+  for (const [max, args] of [[600, []], [120, [120]]]) {
+    const cut = tabletText(`${"x".repeat(max - 2)}😀tail`, ...args);
+    assert.equal(cut, `${"x".repeat(max - 2)}…`);
+    assert.equal(tabletText("x".repeat(max), ...args), "x".repeat(max));
+  }
 });
 
 test("Asked and Skip press the computer's button for the card they were meant for, whatever its text", () => {

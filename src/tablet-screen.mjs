@@ -164,9 +164,14 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     rests($("padEnd"));
   }
 
+  /** Draws, and when that hides what had the focus (the waiting text, End, Stop), the focus goes to the new screen's title. */
   function draw() {
+    const held = document.activeElement;
+    paint();
+    if (held && held !== document.body && !held.getClientRects().length) $(pad.hidden ? "padWaitTitle" : "padTitle").focus();
+  }
+  function paint() {
     const phase = screen?.phase ?? "setup";
-    const moves = phase === "live" && $("padWait").contains(document.activeElement); // what has the focus is about to go
     pad.hidden = phase !== "live";
     $("padWait").hidden = phase === "live";
     write("padWaitTitle", phase === "ended" ? "The show has ended" : "Connected");
@@ -176,7 +181,6 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     if (phase !== "live") return;
     drawCard(screen);
     drawRuns(screen);
-    if (moves) $("padTitle").focus();
   }
 
   /** While the show clock runs, a computer that says nothing is asked to look again. */

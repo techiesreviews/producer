@@ -142,6 +142,7 @@ export async function run({ browser, base, out }) {
       assert.deepEqual(await computer.evaluate(() => [...new Set(window.__tracks.map((t) => t.readyState))]), ["ended"], `${name}: Stop ends every microphone and tab track`);
       await words(tablet, "padHears", "Not listening");
       assert.ok(await tablet.locator("#padStop").isHidden());
+      assert.equal(await tablet.evaluate(() => document.activeElement.id), "padTitle", `${name}: Stop is gone, the focus stays on the screen`);
 
       const started = Date.now();
       await tap("padAsked");
@@ -184,6 +185,7 @@ export async function run({ browser, base, out }) {
       await tap("padEnd");
       await computer.locator("#reportTitle").waitFor();
       await words(tablet, "padWaitTitle", "The show has ended");
+      assert.equal(await tablet.evaluate(() => document.activeElement.id), "padWaitTitle", `${name}: the focus goes to the end screen`);
       await shot(tablet, "ended");
 
       // Disconnect on the tablet, twice pressed: both sides know, the words are gone and the server keeps nothing.
@@ -236,6 +238,12 @@ async function longWords({ browser, base, out, screenshots }) {
     await pad.drop();
     await words(pad.page, "padLinkText", "Reconnecting");
     assert.deepEqual(await rtl(), ["rtl", 1], "a resting Hebrew question keeps its direction");
+    const gap = await pad.page.locator("#padAlts .alt__q").filter({ hasText: "מה למדת" }).evaluate((el) => {
+      const words = document.createRange();
+      words.selectNodeContents(el.lastChild);
+      return el.querySelector(".off-mark").getBoundingClientRect().left - words.getBoundingClientRect().right;
+    });
+    assert.ok(gap >= 5, `the "i" stands clear of the Hebrew words (${gap}px)`);
     await pad.page.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
     await pad.page.locator("#padAsked").tap();
     await words(pad.page, "padMain", "מה למדת");
