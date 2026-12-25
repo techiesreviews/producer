@@ -49,12 +49,12 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
       words.textContent = question;
     });
   }
-  const offMark = () => Object.assign(node("span", "off-mark", "i"), { ariaHidden: "true" });
+  const offMark = () => Object.assign(node("span", "off-mark", "i"), { ariaHidden: "true", dir: "ltr" }); // its own direction: a Hebrew question keeps its own
   /** Without the computer a control rests, with the round "i" and the reason; with it, it is ready again. */
   function rests(el, place = el) {
     const mark = place.querySelector(".off-mark");
     if (linked) { mark?.remove(); el.removeAttribute("aria-disabled"); el.removeAttribute("data-tip"); return; }
-    if (!mark) place.prepend(offMark(), " ");
+    if (!mark) place.prepend(offMark());
     el.setAttribute("aria-disabled", "true");
     el.dataset.tip = AWAY;
   }
@@ -160,12 +160,13 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     $("padStop").hidden = !listen.on;
     button($("padStop"), { text: "Stop" });
     $("padEnd").hidden = !live;
-    if (linked) { $("padEnd").removeAttribute("aria-disabled"); $("padEnd").removeAttribute("data-tip"); }
-    else { unsure($("padEnd")); $("padEnd").setAttribute("aria-disabled", "true"); $("padEnd").dataset.tip = AWAY; }
+    if (!linked) unsure($("padEnd"));
+    rests($("padEnd"));
   }
 
   function draw() {
     const phase = screen?.phase ?? "setup";
+    const moves = phase === "live" && $("padWait").contains(document.activeElement); // what has the focus is about to go
     pad.hidden = phase !== "live";
     $("padWait").hidden = phase === "live";
     write("padWaitTitle", phase === "ended" ? "The show has ended" : "Connected");
@@ -175,6 +176,7 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     if (phase !== "live") return;
     drawCard(screen);
     drawRuns(screen);
+    if (moves) $("padTitle").focus();
   }
 
   /** While the show clock runs, a computer that says nothing is asked to look again. */

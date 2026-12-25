@@ -148,6 +148,22 @@ test("a goodbye that gets lost on a dead connection is said again", async () => 
   assert.equal(tablet.net.made.length, tries, "once it is heard, nothing more is sent");
 });
 
+test("a goodbye gives up after about five minutes without a network: the room then goes at its own end", async () => {
+  const { host, tablet, site } = await joined();
+  tablet.offline = true;
+  await tablet.net.made.at(-1).drop();
+  await rest();
+  tablet.link.stop();
+  for (let i = 0; i < 40; i++) await tablet.timers.tick(10_000);
+  tablet.offline = false;
+  const made = tablet.net.made.length;
+  await tablet.timers.tick(60_000);
+  await rest();
+  assert.equal(tablet.net.made.length, made, "no more tries");
+  assert.equal(host.link.view().state, "away");
+  assert.equal(site.stored().filter((kept) => Object.keys(kept).length).length, 1);
+});
+
 test("a tablet that goes back while it is still joining does not leave the computer paired with nobody", async () => {
   const { host, tablet } = two();
   host.link.start();
