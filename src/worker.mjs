@@ -4,6 +4,8 @@
 import { clientOf, durableLimiter, memoryLimiter } from "./limiter.mjs";
 import { handlePrompterCue } from "./prompter-api.mjs";
 import { handleMcp } from "./mcp.mjs";
+import { newPairCode, PAIR_CLOSE, PAIR_PROTOCOL, PAIR_SIDE, readPairProtocols } from "./pair-protocol.mjs";
+import { pairRoomName } from "./pair-room.mjs";
 import { RELAY_CLOSE, RELAY_PROTOCOL, RELAY_TOKEN_PREFIX } from "./protocol.mjs";
 import { checkToken, newToken, relayName, TOKEN_RE } from "./token.mjs";
 import { createRestreamAuth, restreamCallback } from "./restream-oauth.mjs";
@@ -16,6 +18,10 @@ export { Relay } from "./relay.mjs";
 // with backoff (1, 2, 4 … 30 s), so a host never comes near these; a script that mints tokens or opens relays does.
 const tokenGuard = memoryLimiter(10);
 const relayGuard = memoryLimiter(20);
+// A tablet's typed code: ten tries a minute, in this instance and (through the limiter object) across all of them. With
+// 600 million codes that live ten minutes, guessing one is hopeless.
+const pairCodeGuard = memoryLimiter(10);
+const pairGuard = memoryLimiter(30);
 const restreamAuth = createRestreamAuth();
 
 const noStore = { "Cache-Control": "no-store", "X-Robots-Tag": "noindex" };
@@ -30,15 +36,37 @@ async function limited(guard, request) {
 }
 
 // A socket that is closed at once, so the page hears why (RELAY_CLOSE.ended makes it forget the token). No relay object is touched.
-function closedSocket(code, reason) {
+function closedSocket(code, reason, protocol = RELAY_PROTOCOL) {
   const [client, server] = Object.values(new WebSocketPair());
   server.accept();
   server.close(code, reason);
-  return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": RELAY_PROTOCOL } });
+  return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": protocol } });
 }
 
 async function relayStub(env, token) {
   return env.RELAY.get(env.RELAY.idFromName(await relayName(token)));
+}
+
+/** /api/pair: a computer starts or rejoins its room, a tablet joins with a code or rejoins (src/pair-room.mjs). */
+async function pairSocket(request, env, url) {
+  if (request.headers.get("Upgrade") !== "websocket") return reply({ error: "Expected a WebSocket" }, 426);
+  // A page always names its origin on a socket; anything else is not this site's page.
+  if (request.headers.get("Origin") !== url.origin) return reply({ error: "Forbidden" }, 403);
+  const asked = readPairProtocols(request.headers.get("Sec-WebSocket-Protocol"));
+  if (!asked) return reply({ error: "Unauthorized" }, 401);
+  const key = `pair|${clientOf(request)}`;
+  const types = asked.side === PAIR_SIDE.tablet && !asked.ticket; // only a typed code can be guessed
+  const guards = types ? [pairCodeGuard, ...(env.MCP_LIMITER ? [durableLimiter(env.MCP_LIMITER)] : [])] : [pairGuard];
+  for (const guard of guards) if (!(await guard.limit({ key })).success) return closedSocket(PAIR_CLOSE.tries, "Too many tries", PAIR_PROTOCOL);
+  const enter = async (room) => env.RELAY.get(env.RELAY.idFromName(await pairRoomName(room.code))).fetch("https://relay/pair", { headers: { Upgrade: "websocket", "X-Pair": JSON.stringify(room) } });
+  if (asked.code) return enter(asked);
+  // A new code; one that is in use (409) is drawn again.
+  let response;
+  for (let i = 0; i < 4; i++) {
+    response = await enter({ side: asked.side, code: newPairCode() });
+    if (response.status !== 409) break;
+  }
+  return response;
 }
 
 export default {
@@ -69,6 +97,7 @@ export default {
       const { token, born } = newToken();
       return reply({ token, createdAt: born });
     }
+    if (pathname === "/api/pair") return pairSocket(request, env, url);
     if (pathname === "/api/relay") {
       if (request.headers.get("Upgrade") !== "websocket") return reply({ error: "Expected a WebSocket" }, 426);
       if (foreign(request, url)) return reply({ error: "Forbidden" }, 403);

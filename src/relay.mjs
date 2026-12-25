@@ -3,8 +3,11 @@
 // { createdAt, expiresAt, revoked, agent: { name, version } }, never the talk: tool calls and their results pass
 // through memory. An alarm just after expiresAt erases the note. Nothing is logged.
 // The relay is only a pipe: the page answers every call (it holds the transcript, the questions and the run order,
-// and keeps its own cursor, "seq"). A call waits for the page up to the time the Worker asks, never past MAX_CALL_MS (plus up to TAB_GRACE_MS waiting for a page to connect).
+// and keeps its own cursor, "seq"). An object may instead be the room between a computer and its tablet (pair-room.mjs):
+// the same class, so neither needs a database change on Cloudflare, but never the same object (their names differ).
+// A call waits for the page up to the time the Worker asks, never past MAX_CALL_MS (plus up to TAB_GRACE_MS waiting for a page to connect).
 import { DurableObject } from "cloudflare:workers";
+import { createPairRoom, isPairRoom, isPairSocket } from "./pair-room.mjs";
 import { CALL_STATUS, CALL_TIMEOUT_MS, MAX_CALL_MS, RELAY_CLOSE, RELAY_PROTOCOL, TOKEN_MAX_AGE_MS } from "./protocol.mjs";
 
 export const ALARM_SLACK_MS = 60_000;
@@ -19,6 +22,7 @@ export class Relay extends DurableObject {
     this.slots = new Map(); // slot name -> id of the call that holds it
     this.graceMs = TAB_GRACE_MS;
     this.tabWaiters = new Set(); // calls waiting a moment for a page to connect
+    this.pair = createPairRoom(ctx, () => this.now());
     this.earlyAgent = null; // an agent that said hello before any tab: kept in memory until one connects
     // Keepalive pings from the page are answered without waking the object.
     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"type":"ping"}', '{"type":"pong"}'));
@@ -57,6 +61,8 @@ export class Relay extends DurableObject {
   // The page connects here. The Worker has already checked the token and passes its birth time.
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("Expected a WebSocket", { status: 426 });
+    const pairing = request.headers.get("X-Pair");
+    if (pairing) return this.pair.connect(JSON.parse(pairing));
     const born = Number(request.headers.get("X-Token-Born"));
     const now = this.now();
     let meta = await this.meta();
@@ -86,6 +92,7 @@ export class Relay extends DurableObject {
   }
 
   async webSocketMessage(ws, data) {
+    if (isPairSocket(this.ctx, ws)) return this.pair.message(ws, data);
     let msg;
     try { msg = JSON.parse(typeof data === "string" ? data : new TextDecoder().decode(data)); } catch { return; }
     if (msg?.type === "result" && typeof msg.id === "string") {
@@ -111,12 +118,14 @@ export class Relay extends DurableObject {
   }
 
   async webSocketClose(ws, code) {
+    if (isPairSocket(this.ctx, ws)) return this.pair.closed(ws, code);
     this.endCallsOf(ws);
     try { ws.close(code === 1005 || code === 1006 ? 1000 : code, "bye"); } catch { /* closed */ }
   }
 
   // The note's time is up: whatever waits is refused, the page is told, and the object is emptied.
   async alarm() {
+    if (await isPairRoom(this.ctx)) return this.pair.alarm();
     const meta = await this.meta();
     if (meta && this.now() < dueOf(meta)) return this.ctx.storage.setAlarm(dueOf(meta));
     for (const p of this.pending.values()) p.done({ status: CALL_STATUS.unauthorized });
