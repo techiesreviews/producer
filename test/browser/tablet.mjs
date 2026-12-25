@@ -151,9 +151,11 @@ export async function run({ browser, base, out }) {
       const took = Date.now() - started;
       assert.ok(took < 1000, `${name}: Asked is on both screens within a second (${took} ms)`);
       const swapped = await tablet.locator("#padAlts .alt__q").first().textContent();
+      await tablet.locator("#padAlts .alt").first().focus();
       await tablet.locator("#padAlts .alt").first().tap();
       await words(computer, "qMain", swapped);
       await words(tablet, "padMain", swapped);
+      assert.ok(await tablet.evaluate(() => document.activeElement === document.querySelector("#padAlts .alt")), `${name}: the focus is on the row that took the place of the pressed one`);
       await tap("padSlow");
       await computer.waitForFunction(() => document.getElementById("slowBtn").getAttribute("aria-checked") === "true");
       await tablet.waitForFunction(() => document.getElementById("padSlow").getAttribute("aria-checked") === "true");
@@ -167,16 +169,24 @@ export async function run({ browser, base, out }) {
       assert.equal(await computer.locator('#runList [data-s="now"] .run__name').evaluate((el) => el.firstChild.data), "Intro", `${name}: a late tap does not move the run order`);
 
       // The network drops: the tablet says so, its buttons rest, and it comes back by itself.
+      await words(tablet, "padMain", await computer.locator("#qMain").textContent());
+      const row = tablet.locator("#padAlts .alt").last();
+      await row.focus();
+      const focused = () => tablet.evaluate(() => document.activeElement.querySelector(".alt__q")?.lastChild.data);
+      const onRow = await focused();
+      assert.ok(onRow, `${name}: a row has the focus`);
       await pad.drop();
       await words(tablet, "padLinkText", "Reconnecting");
       await words(computer, "pairBtn", "Tablet is away");
       assert.equal(await tablet.locator("#padAsked").getAttribute("aria-disabled"), "true", `${name}: no taps without the computer`);
+      assert.equal(await focused(), onRow, `${name}: the focus stays on its row while the computer is away`);
       const resting = await tablet.locator("#padAlts .alt, #padSlow, #padEnd").evaluateAll((all) => all.map((el) => [el.getAttribute("aria-disabled"), el.dataset.tip, el.querySelectorAll(".off-mark").length]));
       assert.ok(resting.length > 1);
       for (const one of resting) assert.deepEqual(one, ["true", "Your computer is not connected right now.", 1], `${name}: the rows, Slow down and End rest too, and say why`);
       await words(tablet, "padLinkText", "Computer");
       await tablet.waitForFunction(() => document.getElementById("padLinkText").textContent === "Computer" && !document.getElementById("padAsked").hasAttribute("aria-disabled"));
       assert.equal(await tablet.locator("#pad .off-mark, #pad .alt[aria-disabled], #padSlow[aria-disabled], #padEnd[aria-disabled], #padEnd .off-mark").evaluateAll((all) => all.filter((el) => !el.closest("#padSuggest")).length), 0, `${name}: and everything is ready again`);
+      assert.equal(await focused(), onRow, `${name}: and when it is back`);
 
       // The end asks twice, and the report stays on the computer.
       await tap("padEnd");
