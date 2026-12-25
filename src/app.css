@@ -349,6 +349,7 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 .pad .q-main { font-size: clamp(1.5rem, 1rem + 2vw, 2.4rem); }
 .pad .q-why { font-size: 1.05rem; }
 .pad .alt { min-block-size: 3.5rem; }
+.pad .alt[aria-disabled="true"] :is(.alt__q, .alt__why, .alt__use, .chip) { color: var(--faint); background: transparent; border-color: var(--line); }
 .pad .alt__use { min-block-size: 2rem; }
 .pad .switch { min-block-size: 3rem; font-size: 1rem; }
 .pad .run { min-block-size: 3rem; align-content: center; }

@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { fakeTimers } from "./fakes.mjs";
 import { nodeSockets, pairSite } from "./pair-kit.mjs";
 import { createPairLink, PAIR_PING_MS } from "../src/pair-link.mjs";
-import { isPairCode, PAIR_CODE_MS, PAIR_SIDE } from "../src/pair-protocol.mjs";
-import { createTabletSender, TABLET_SEND_MS } from "../src/tablet-host.mjs";
+import { isPairCode, PAIR_CODE_MS, PAIR_LIMITS, PAIR_SIDE } from "../src/pair-protocol.mjs";
+import { createTabletSender, pressForTablet, tabletKey, TABLET_SEND_MS } from "../src/tablet-host.mjs";
 
 let clients = 0;
 /** Long enough for the scrambling (which runs beside this thread) and the messages after it. */
@@ -17,8 +17,10 @@ function side(name, site, now) {
   const timers = fakeTimers(now);
   const states = [];
   const heard = [];
-  const link = createPairLink({ side: name, socket: net.socket, timers, onChange: (v) => states.push(v.state), onMessage: (m) => heard.push(m) });
-  return { link, net, timers, states, heard };
+  const it = { net, timers, states, heard, fresh: 0, offline: false };
+  const socket = (protocols) => { if (it.offline) throw new Error("offline"); return net.socket(protocols); };
+  it.link = createPairLink({ side: name, socket, timers, onChange: (v) => states.push(v.state), onFresh: () => { it.fresh += 1; }, onMessage: (m) => heard.push(m) });
+  return it;
 }
 function two() {
   const now = { t: Date.now() };
@@ -97,6 +99,48 @@ test("a network that dies without a word is noticed by the missing answer to the
   assert.ok(tablet.states.includes("lost"));
 });
 
+test("a tablet back after a silent drop gets the whole screen, though the computer never saw it leave", async () => {
+  const { host, tablet } = await joined();
+  assert.equal(host.fresh, 1);
+  // The network is gone without a word: nothing goes out any more, not even the goodbye.
+  const dead = tablet.net.made.at(-1);
+  dead.send = () => {};
+  dead.close = () => { dead.readyState = 3; };
+  await tablet.timers.tick(PAIR_PING_MS * 2);
+  await tablet.timers.tick(500);
+  await rest();
+  assert.equal(tablet.link.view().state, "on");
+  assert.deepEqual(host.states, ["opening", "waiting", "on"], "the computer was connected all along");
+  assert.equal(host.fresh, 2, "and is asked for the whole screen again");
+});
+
+for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
+  test(`the ${who} disconnects while its network is away: the room ends as soon as it can be told`, async () => {
+    const it = await joined();
+    it[who].offline = true;
+    await it[who].net.made.at(-1).drop();
+    await rest();
+    it[who].link.stop();
+    await rest();
+    assert.deepEqual([it[who].link.view().state, it[other].link.view().state], ["off", "away"]);
+    it[who].offline = false;
+    await it[who].timers.tick(10_000);
+    await rest();
+    assert.deepEqual([it[who].link.view().state, it[other].link.view().state], ["off", "ended"]);
+    assert.deepEqual(it.site.stored().filter((kept) => Object.keys(kept).length), []);
+  });
+}
+
+test("a tablet that goes back while it is still joining does not leave the computer paired with nobody", async () => {
+  const { host, tablet } = two();
+  host.link.start();
+  await rest();
+  tablet.link.start(host.link.view().code);
+  tablet.link.stop();
+  await rest();
+  assert.deepEqual([tablet.link.view().state, host.link.view().state], ["off", "ended"]);
+});
+
 for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
   test(`the ${who} disconnects: both sides end, and the code and tickets are gone`, async () => {
     const it = await joined();
@@ -151,4 +195,22 @@ test("the sender: a change goes at once, more changes travel as one, and the sam
   assert.deepEqual(sent, [1, 3, 4], "a screen that did not get out is sent later");
   sender.fresh();
   assert.deepEqual(sent, [1, 3, 4, 4], "a tablet that comes back gets all of it");
+});
+
+test("Asked and Skip press the computer's button for the card they were meant for, whatever its text", () => {
+  const pressed = [];
+  const rows = [{ dataset: { act: "alt-1" }, querySelector: () => ({ textContent: "What  went\twrong?" }), click: () => pressed.push("alt") }];
+  const $ = (id) => ({ click: () => pressed.push(id), children: rows });
+  for (const key of ["question:1:How  did you\tprice it?", `question:2:${"long ".repeat(400)}`]) {
+    const tap = JSON.parse(JSON.stringify({ do: "asked", key: tabletKey(key) }));
+    assert.ok(JSON.stringify(tap).length < PAIR_LIMITS.tablet, "the room passes it on");
+    assert.equal(pressForTablet($, tap, { phase: "live", key }), true);
+    assert.equal(pressForTablet($, { ...tap, do: "skip" }, { phase: "live", key }), true);
+    assert.equal(pressForTablet($, tap, { phase: "live", key: "question:3:Another" }), false, "a card that is gone");
+    assert.equal(pressForTablet($, tap, { phase: "ended", key }), false);
+  }
+  assert.equal(pressForTablet($, { do: "asked", key: "" }, { phase: "live", key: null }), false, "no card");
+  assert.equal(pressForTablet($, { do: "alt", act: "alt-1", text: "What went wrong?" }, { phase: "live" }), true);
+  assert.equal(pressForTablet($, { do: "alt", act: "alt-1", text: "Something else" }, { phase: "live" }), false, "a row that changed");
+  assert.deepEqual(pressed, ["askedBtn", "skipBtn", "askedBtn", "skipBtn", "alt"]);
 });

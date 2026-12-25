@@ -18,8 +18,8 @@ export { Relay } from "./relay.mjs";
 // with backoff (1, 2, 4 … 30 s), so a host never comes near these; a script that mints tokens or opens relays does.
 const tokenGuard = memoryLimiter(10);
 const relayGuard = memoryLimiter(20);
-// A tablet's typed code: ten tries a minute, in this instance and (through the limiter object) across all of them. With
-// 600 million codes that live ten minutes, guessing one is hopeless.
+// A tablet's typed code: ten tries a minute in this instance, and 60 a minute (10 in ten seconds) across all of them
+// through the limiter object. With 600 million codes that live ten minutes, guessing one is hopeless.
 const pairCodeGuard = memoryLimiter(10);
 const pairGuard = memoryLimiter(30);
 const restreamAuth = createRestreamAuth();
