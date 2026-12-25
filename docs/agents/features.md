@@ -25,7 +25,7 @@ Each entry:
 - Good: The name and the Private chip sit in one bar; the chip's tooltip says only you see this window. On a phone the chip keeps its icon and the words move to the tooltip.
 - Files: `src/page.html`, `src/app.css`, `src/theme.css`, `src/ui/tooltip.mjs`
 - Phone: yes
-- Spec: `test/browser/page.mjs`
+- Spec: `test/browser/page.mjs`, `test/browser/a11y.mjs`
 - Steps: none yet (no kit shots command)
 
 ## Setup
@@ -35,7 +35,7 @@ Each entry:
 - Good: As the mock-up: one panel of numbered steps, "I stream with" green as done, one choice filled at a time; wide puts the label beside the choices, a phone puts them under it; no explainer text.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/browser.mjs`, `src/ui/tooltip.mjs`
 - Phone: yes
-- Spec: `test/browser/page.mjs`
+- Spec: `test/browser/page.mjs`, `test/browser/a11y.mjs`
 - Steps: none yet (no kit shots command)
 
 ### F-setup-02 "AI agent": connect Claude Code with the paste message
