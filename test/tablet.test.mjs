@@ -131,6 +131,23 @@ for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
   });
 }
 
+test("a goodbye that gets lost on a dead connection is said again", async () => {
+  const { host, tablet, site } = await joined();
+  const dead = tablet.net.made.at(-1);
+  dead.send = () => {};
+  dead.close = () => { dead.readyState = 3; };
+  tablet.link.stop();
+  await rest();
+  assert.deepEqual([tablet.link.view().state, host.link.view().state], ["off", "on"]);
+  await tablet.timers.tick(6_000);
+  await rest();
+  assert.equal(host.link.view().state, "ended");
+  assert.deepEqual(site.stored().filter((kept) => Object.keys(kept).length), []);
+  const tries = tablet.net.made.length;
+  await tablet.timers.tick(60_000);
+  assert.equal(tablet.net.made.length, tries, "once it is heard, nothing more is sent");
+});
+
 test("a tablet that goes back while it is still joining does not leave the computer paired with nobody", async () => {
   const { host, tablet } = two();
   host.link.start();
