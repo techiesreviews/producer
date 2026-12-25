@@ -78,7 +78,7 @@ const text = (page, id) => page.locator(`#${id}`).evaluate((el) => el.innerText.
 const lightness = ([r, g, b]) => (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 
 // The setup screen: the heading with this browser's chip, the steps a solo show (the default, TOOLS-336) shows ("Show
-// type", "I stream with", "AI agent", "Show, points & plan", "Viewer chat", "Sound", "Speech to text"; "Guest agreed"
+// type", "I stream with", "AI agent", "Show, points & plan", "Viewer chat", "Sound", "Speech to text", "Tablet screen"; "Guest agreed"
 // and the guest tab come with a guest) and the open button, step 1's choices pressing one at
 // a time with its done mark, the guest step's answers, the wide (label beside) or compact (label above) layout, and no
 // word on the screen beyond its labels (no explainer). Leaves "Restream Studio" picked and the guest answer Yes.
@@ -88,7 +88,7 @@ async function checkSetup(page, name, { phone, touch, chip, tabOff, service = tr
   const words = (await page.locator("#screen").innerText()).replace(/\s+/g, " ").trim();
   const label = await page.locator("#browserChip").innerText();
   assert.match(label, chip, `${name}: the browser chip names this browser`);
-  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet i Read through my agent i AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
+  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet i Read through my agent i AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB 8 Tablet screen Pair a tablet Use as second screen Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
   assert.equal(await page.locator(".step").count(), 9, `${name}: nine steps, one per feature that exists (the guest step hidden on a solo show)`);
   const options = page.locator("#streamSeg button");
   assert.deepEqual(await options.allInnerTexts(), STREAM, `${name}: the four choices`);

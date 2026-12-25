@@ -124,8 +124,8 @@ export async function run({ browser, base, out }) {
     // Step 3 sits between the agent and the guest steps, with its two buttons; the box is closed.
     // A show with a guest (TOOLS-336: a solo show is the default, tried in the solo suite).
     await press(page.locator('#modeSeg [data-v="guest"]'));
-    assert.deepEqual(await page.locator(".step:not([hidden]) .step__label").allInnerTexts(), ["Show type", "I stream with", "AI agent", "Show, questions & plan", "Guest agreed", "Viewer chat", "Sound", "Speech to text"], `${name}: step 4 is the show plan`);
-    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7", "8"], `${name}: the steps are numbered in order`);
+    assert.deepEqual(await page.locator(".step:not([hidden]) .step__label").allInnerTexts(), ["Show type", "I stream with", "AI agent", "Show, questions & plan", "Guest agreed", "Viewer chat", "Sound", "Speech to text", "Tablet screen"], `${name}: step 4 is the show plan`);
+    assert.deepEqual(await page.locator(".step:not([hidden]) .step__n").allInnerTexts(), ["1", "2", "3", "4", "5", "6", "7", "8", "9"], `${name}: the steps are numbered in order`);
     const planBtn = page.locator("#planBtn");
     const box = page.locator("#planIn");
     assert.equal(await text("planBtn"), "Paste it myself", `${name}: the button's name`);
