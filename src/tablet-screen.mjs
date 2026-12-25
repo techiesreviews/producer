@@ -81,20 +81,22 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
     $("padSource").className = card.source?.accent ? "chip chip--accent" : "chip";
     button($("padAsked"), card.asked);
     button($("padSkip"), card.skip);
-    const alts = JSON.stringify([card.alts, linked]);
+    const alts = JSON.stringify(card.alts);
     if (alts !== drawn.alts) {
       drawn.alts = alts;
+      const focused = [...$("padAlts").children].indexOf(document.activeElement);
       $("padAlts").replaceChildren(...card.alts.map((alt) => {
         const row = node("button", "alt");
         row.type = "button";
         row.append(Object.assign(node("span", "alt__q", alt.text), { dir: "auto" }));
         row.append(alt.chip ? node("span", alt.chip.accent ? "chip chip--accent" : "chip", alt.chip.text) : node("span", "tb tb--primary alt__use", "Use"));
         if (alt.why) row.append(Object.assign(node("span", "alt__why", alt.why), { dir: "auto" }));
-        rests(row, row.firstChild);
         row.addEventListener("click", () => tap(row, { do: "alt", act: alt.act, text: alt.text }));
         return row;
       }));
+      if (focused >= 0) ($("padAlts").children[focused] ?? $("padAlts").lastElementChild ?? $("padAsked")).focus(); // as on the computer
     }
+    for (const row of $("padAlts").children) rests(row, row.firstChild); // the rows stay, and with them the focus
     $("padFoot").hidden = !agent;
     $("padLight").hidden = !agent;
     if (!agent) return;
@@ -168,7 +170,9 @@ export function createTabletScreen({ $, send, leave, timers = globalThis }) {
   function draw() {
     const held = document.activeElement;
     paint();
-    if (held && held !== document.body && !held.getClientRects().length) $(pad.hidden ? "padWaitTitle" : "padTitle").focus();
+    if (!held || held === document.body) return;
+    const now = document.activeElement;
+    if (now === document.body || !now?.getClientRects().length) $(pad.hidden ? "padWaitTitle" : "padTitle").focus();
   }
   function paint() {
     const phase = screen?.phase ?? "setup";
