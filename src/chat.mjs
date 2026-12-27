@@ -118,14 +118,18 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     let got = byKey.get(key);
     if (!got && !simulated) {
       const signature = messageKey(m);
-      // The agent has no source IDs. Reconcile its replay with the first matching genuine row.
-      // A new direct ID may claim a legacy row once; it must never merge two distinct direct IDs.
-      got = messages.find((row) => !simulatedIds.has(row.id) && signatureOf(row) === signature
-        && (!key.startsWith("direct:") || !row.key.startsWith("direct:")));
-      if (got) {
-        byKey.set(key, got);
-        if (key.startsWith("direct:")) got.key = key;
+      if (key.startsWith("direct:")) {
+        // Legacy rows are already indexed by signature. Only the first direct ID may claim one.
+        const legacy = byKey.get(signature);
+        if (legacy && !legacy.key.startsWith("direct:") && !simulatedIds.has(legacy.id)) {
+          got = legacy;
+          got.key = key;
+        }
+      } else {
+        // The agent has no source IDs. Reconcile its replay with the first matching genuine row.
+        got = messages.find((row) => !simulatedIds.has(row.id) && signatureOf(row) === signature);
       }
+      if (got) byKey.set(key, got);
     }
     const question = m.question ?? (got ? got.q : chatIsQuestion(m.text));
     if (!got) {
