@@ -462,3 +462,14 @@ test("the card id follows Use, replacement, dismissal and chat removal", () => {
   chat.disconnect({ clear: true });
   check(null);
 });
+
+test("new direct IDs do not reparse the chat history", (t) => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const parse = t.mock.method(Date, "parse");
+  for (let i = 0; i < 100; i++) {
+    chat.directMessage({ key: String(i), author: "Viewer", text: "Hello", time: "2026-12-15T19:00:00Z" });
+  }
+  assert.equal(chat.view().messages.length, 100);
+  assert.ok(parse.mock.callCount() <= 100, "at most one timestamp parse per arrival");
+});
