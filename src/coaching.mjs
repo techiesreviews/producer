@@ -64,6 +64,7 @@ export function createCoaching({ now = () => Date.now() } = {}) {
       while (recent.length > 30 || recent.reduce((n, l) => n + l.text.length, 0) > 12000) recent.shift();
       return line;
     },
+    listening() { return state.listening; },
     context() {
       return { revision, ...state, plan: { questions: plan.questions.map((text, i) => ({ n: i + 1, text, part: plannedPart(i + 1) })), parts: plan.parts }, recent: recent.map(({ heardAt, ...line }) => ({ ...line })), covered: [...covered.values()].map(x => ({ ...x })), excluded: excluded.map(x => ({ ...x, matches: [...x.matches] })) };
     },
