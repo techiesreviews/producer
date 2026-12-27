@@ -268,7 +268,6 @@ test('direct replacements clear an open cue before publishing only the latest re
   assert.deepEqual(calls, ['Accepted cue A', 'clear'], 'B must wait for the confirmed clear');
   link.project({ text: 'Latest cue C' });
   release(); await pending;
-  assert.equal(calls.includes('Replacement cue B'), false);
   assert.deepEqual(calls, ['Accepted cue A', 'clear', 'clear', 'Latest cue C']);
   link.disconnect();
 });

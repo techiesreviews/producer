@@ -62,7 +62,6 @@ test("the foreground curl loop waits through idle answers with no sleep and ends
     assert.ok(s.requests.length >= 2 && s.requests.length <= 6, `${s.requests.length} requests: it looped through idle answers`);
     assert.ok(s.requests.every((n) => n === "wait_for_cue"));
     assert.ok(r.stdout.endsWith("Next: call wait_for_cue with seq 1 and your suggestions."), "nothing is added after the answer");
-    assert.ok(s.requests.length < 10, "well under the burst limit of 10 per 10 seconds");
   } finally {
     await s.close();
   }
