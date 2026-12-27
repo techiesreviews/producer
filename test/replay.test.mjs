@@ -15,7 +15,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pageSockets, relayWith } from "./fakes.mjs";
+import { pageSockets, realPageTimers, relayWith } from "./fakes.mjs";
 import { checkToken, newToken } from "../src/token.mjs";
 import { createAgentLink } from "../src/agent-link.mjs";
 import { createCues } from "../src/cues.mjs";
@@ -58,7 +58,7 @@ async function setup(plan) {
   questions.setPlan(plan.questions);
   const net = pageSockets(kit, (t) => checkToken(t, now.t));
   const show = () => ({ showTitle: plan.show, guestName: plan.guest, questions: plan.questions.map((text, i) => ({ n: i + 1, text })), segments: plan.parts.map((p) => ({ title: p.name, plannedMinutes: p.minutes })) });
-  const link = createAgentLink({ net: { token: () => Promise.resolve(Response.json(newToken(now.t))), socket: net.socket }, show, report: () => ({ result: { ok: true } }) });
+  const link = createAgentLink({ timers: realPageTimers, net: { token: () => Promise.resolve(Response.json(newToken(now.t))), socket: net.socket }, show, report: () => ({ result: { ok: true } }) });
   const landed = [];
   link.onSuggestions((answer) => {
     questions.suggest(answer);
