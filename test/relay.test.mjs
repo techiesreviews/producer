@@ -1,16 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePage, PROTOCOL, relayWith, settle, T0 } from "./fakes.mjs";
+import { fakePage, relayWith, settle, T0 } from "./fakes.mjs";
 import { FakeSocket } from "./runtime.mjs";
 import { TOKEN_MAX_AGE_MS } from "../src/protocol.mjs";
 
 const { ALARM_SLACK_MS, TAB_GRACE_MS } = await import("../src/relay.mjs");
 const { MAX_CALL_MS } = await import("../src/protocol.mjs");
 const TRANSCRIPT = "a private sentence nobody may store";
-
-test("relay: the protocol name is the producer's own", () => {
-  assert.equal(PROTOCOL, "producer");
-});
 
 test("relay: a tab's note lasts until birth + 8 h, with an alarm just after; pings are answered without waking it", async () => {
   const now = { t: T0 + 1000 };

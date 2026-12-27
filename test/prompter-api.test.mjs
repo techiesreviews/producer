@@ -41,18 +41,6 @@ test('clear requires the target to acknowledge cleared:true, not merely an HTTP 
   assert.equal(r.status, 502);
 });
 
-test('revoked Producer tokens cannot push or clear, and never reach upstream', async () => {
-  let calls = 0;
-  for (const operation of ['push', 'clear']) {
-    const r = await handlePrompterCue(request({ token: targetToken, operation, ...(operation === 'push' ? { text: 'Cue' } : {}) }), {
-      relayFor: () => ({ op: async () => ({ status: 'unauthorized' }) }),
-      fetch: async () => { calls++; return Response.json({}); },
-    });
-    assert.equal(r.status, 401);
-  }
-  assert.equal(calls, 0);
-});
-
 test('Worker rejects both operations on a genuinely revoked relay token without forwarding', async () => {
   const { relayWith } = await import('./fakes.mjs');
   const { default: worker } = await import('../src/worker.mjs');
