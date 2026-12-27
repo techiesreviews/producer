@@ -33,8 +33,8 @@ const DEMO_TEXT = [
   "5. How did you decide on the price?", "6. What did you try that nobody wanted?", "7. What would you do differently today?", "8. What is the next big step?",
 ].join("\n");
 const DEMO_NOTES = "Demo notes, made up for trying the screen: the guest is a placeholder. Ask about the early days, the price, and the one thing that went wrong. Solo rehearsal: speak about a daily reminder failing unexpectedly. Press Stop to clear both screens. Listen restarts sound only. In Setup, press Retry my Prompter, then Back to producer screen. Speak about a different failure and pause after a minute from the last request. Only the new cue should appear. Coaching stays quiet without actual speech; never treat these invented notes as speech or facts.";
-const IDLE = { text: "Load demo show", state: null, off: null, tip: "Fills in a sample show to try the whole screen. Nothing is stored. You can still change it." };
-const LOADED = { text: "Demo loaded ✓", state: "ok", off: null, tip: "A sample show, not a real one. Change it in the box, or load your own." };
+const IDLE = { text: "Load demo show", state: null, off: null, tip: "Nothing is stored." };
+const LOADED = { text: "Demo loaded ✓", state: "ok", off: null, tip: "Demo show" };
 const CONFIRM = { text: "Replace your plan? · press again", state: "error", off: null, tip: "The plan in the box is replaced by the demo. Press again to do it, or leave it as it is." };
 const REPORT = { topics: ["Why the app got built"], asked: [], clips: [{ at: "0:12", note: "The very first version" }] };
 
@@ -261,7 +261,7 @@ export async function run({ browser, base, out }) {
     await page.evaluate(() => window.__relay.call("load_show", { parts: [{ name: "Intro", minutes: 0 }] }));
     assert.deepEqual([await loadText(), await load.getAttribute("data-state")], ["Not loaded · try again", "error"], `${name}: the agent's try failed`);
     await press(demo);
-    assert.deepEqual([await loadText(), await load.getAttribute("data-state"), await load.getAttribute("data-tip")], ["Let my agent load it", null, "Claude Code sends the show name, guest, questions and run order. You can still change them."], `${name}: loading the demo clears the failure`);
+    assert.deepEqual([await loadText(), await load.getAttribute("data-state"), await load.getAttribute("data-tip")], ["Let my agent load it", null, "Claude Code"], `${name}: loading the demo clears the failure`);
     ok(`${name}: the agent's load and the demo replace each other, with their own notes; a request on its way is given up`);
 
     // From the keyboard: Enter asks, Space replaces, and the focus stays on the button. (A fixed plan is checked after Start below.)

@@ -290,8 +290,8 @@ export function chatButton({ stream, agent, chat, name, inPanel = false, canRequ
   const noAgent = inPanel ? "Your agent is not connected. The chat comes through your agent." : "Connect your agent first (step 3).";
   const label = "Connect Restream chat";
   if (stream !== "restream") return { state: null, text: label, tip: "", off: "Viewer chat works with Restream streams only." };
-  if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat. Press to disconnect.`, off: "" };
-  if (chat.phase === "waiting") return { state: "busy", text: "Chat · waiting for your live stream", tip: `${chat.name || name}: ${chat.note}. The chat shows once you are live. Press to disconnect.`, off: "" };
+  if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat.`, off: "" };
+  if (chat.phase === "waiting") return { state: "busy", text: "Chat · waiting for your live stream", tip: `${chat.name || name}: ${chat.note}. Disconnect chat.`, off: "" };
   if (chat.phase === "asking" && (agent === "on" || agent === "waiting")) return { state: "busy", text: "Connecting chat…", tip: `Waiting for ${chat.name || name} to read your Restream chat.`, off: "" };
   if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: canRequest ? "" : noAgent };
   if (agent === "elsewhere") return { state: null, text: label, tip: "", off: "Your agent is connected in another tab." };

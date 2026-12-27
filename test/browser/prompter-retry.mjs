@@ -36,11 +36,12 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator('#modeSeg [data-v="guest"]').click();
     const connection = page.locator(colorScheme === 'dark' ? '#mcpBtn' : '#connectBtn');
-    // Keyboard focus makes the real connection tooltip visible before the delayed failure arrives.
+    // Only MCP warns about settings before the connection starts.
     await page.keyboard.press('Tab'); await connection.focus();
-    await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
+    if (colorScheme === "dark") await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
     await page.keyboard.press('Enter');
-    await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
+    if (colorScheme === "dark") await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
+    else await page.waitForFunction(() => document.getElementById("connectBtn").dataset.tip === "Message copied");
     for (let i = 0; i < 50 && !failedRequest; i++) await page.waitForTimeout(10); // Intentional bounded poll of the Node-side intercepted-request latch; no page locator observes it.
     assert.ok(failedRequest);
     fail = false;
@@ -70,7 +71,7 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await page.waitForFunction(() => document.getElementById('prompterSw').dataset.tip.startsWith('Your agent is linked'));
     await page.waitForTimeout(30); // Intentional negative-assertion observation window after the three link messages; forbidden guest projection must stay absent.
     assert.deepEqual(browserCues, [], 'guest UI never grants browser projection during tab switching');
-    checks.push(`${name}: guest Retry copies both connections and opens the matching target, with connection tooltip initially visible; subsequent guest tab switches send no browser clear`);
+    checks.push(`${name}: guest Retry copies both connections and opens the matching target, with keyboard focus on the connection; subsequent guest tab switches send no browser clear`);
     await context.close();
   }
   const restarted = await restart({ browser, base, out, widths, paceNextSuite: true });

@@ -49,7 +49,7 @@
         <li class="step" id="sMode" data-done>
           <span class="step__n" aria-hidden="true">1</span><span class="step__label" id="modeLabel">Show type</span>
           <div class="step__ctl"><div class="seg" id="modeSeg" role="group" aria-labelledby="modeLabel">
-            <button type="button" data-v="solo" aria-pressed="true" data-tip="Just you. No guest steps; viewer questions take the guest's place.">Solo show</button>
+            <button type="button" data-v="solo" aria-pressed="true">Solo show</button>
             <button type="button" data-v="guest" aria-pressed="false">With a guest</button>
           </div></div>
         </li>
@@ -71,7 +71,7 @@
               <button type="button" data-v="t3" aria-pressed="false">T3 Code</button>
               <button type="button" data-v="key" aria-pressed="false" aria-disabled="true" data-tip="Comes later: your own paid AI key, capped at about €5 per stream."><span class="off-mark" aria-hidden="true">i</span> API key</button>
             </div>
-            <button type="button" class="tb" id="connectBtn" data-tip="Copies a message. Paste it into Claude Code.">Copy connect message</button>
+            <button type="button" class="tb" id="connectBtn">Copy connect message</button>
             <button type="button" class="tb" id="mcpBtn">Connect with MCP</button>
             <button type="button" class="tb" id="testBtn" hidden>Test</button>
             <button class="switch switch--wrap" type="button" role="switch" aria-checked="true" id="prompterSw"><span class="switch__track" aria-hidden="true"></span>Show questions on my Prompter too</button>
@@ -83,11 +83,10 @@
           <span class="step__n" aria-hidden="true">4</span><span class="step__label" id="planLabel">Show, points &amp; plan</span>
           <div class="step__ctl">
             <button type="button" class="tb tb--primary" id="loadBtn" aria-disabled="true">Let my agent load it</button>
-            <button type="button" class="tb" id="demoBtn" data-tip="Fills in a sample show to try the whole screen. Nothing is stored. You can still change it.">Load demo show</button>
-            <button type="button" class="tb tb--quiet tb--small" id="planBtn" aria-expanded="false" aria-controls="planBox" data-tip="Paste your show name, guest, questions and run order.">Paste it myself</button>
+            <button type="button" class="tb" id="demoBtn">Load demo show</button>
+            <button type="button" class="tb tb--quiet tb--small" id="planBtn" aria-expanded="false" aria-controls="planBox">Paste it myself</button>
             <div class="plan" id="planBox" hidden>
               <textarea class="plan__in" id="planIn" rows="7" aria-labelledby="planLabel" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-              <p class="plan__eg" id="planEg"><span class="plan__eg-k">Example</span></p>
             </div>
           </div>
         </li>
@@ -134,7 +133,7 @@
         </li>
       </ol>
       <div class="setup__go">
-        <button class="tb tb--quiet setup__second" type="button" id="secondBtn" data-tip="For a tablet: shows and controls the show that runs on your computer.">Use as second screen</button>
+        <button class="tb tb--quiet setup__second" type="button" id="secondBtn">Use as second screen</button>
         <button class="tb" type="button" id="manualBtn">Open without listening</button>
         <button class="tb tb--big tb--primary" type="button" id="goBtn">Open producer screen</button>
       </div>
@@ -170,7 +169,7 @@
       <div class="alts" id="alts" role="group" aria-label="Swap in"></div>
       <div class="next__foot" id="nextFoot" hidden>
         <button class="tb tb--primary" type="button" id="suggestBtn">Suggest now</button>
-        <button class="switch" type="button" role="switch" aria-checked="false" id="slowBtn" data-tip="On: your agent is asked half as often."><span class="switch__track" aria-hidden="true"></span>Slow down</button>
+        <button class="switch" type="button" role="switch" aria-checked="false" id="slowBtn"><span class="switch__track" aria-hidden="true"></span>Slow down</button>
         <span class="end chip num" id="turnChip" data-tip="">0 turns</span>
       </div>
     </article>
@@ -184,7 +183,7 @@
     <section class="panel chat" id="chat" aria-labelledby="chatTitle" hidden>
       <div class="panel__head"><h2 id="chatTitle">Viewer chat</h2>
         <span class="chip num" id="openChip" data-tip="" hidden>0 open</span>
-        <span class="end"><button class="switch" type="button" role="switch" aria-checked="false" id="qOnlyBtn" data-tip="On: only the questions show. Hellos and other chat are hidden."><span class="switch__track" aria-hidden="true"></span>Questions only</button></span>
+        <span class="end"><button class="switch" type="button" role="switch" aria-checked="false" id="qOnlyBtn"><span class="switch__track" aria-hidden="true"></span>Questions only</button></span>
       </div>
       <ul class="chat__list" id="chatList" aria-label="Chat messages" hidden></ul>
       <p class="chat__state" id="chatState" hidden></p>
@@ -196,7 +195,7 @@
       <h1 id="joinTitle" tabindex="-1">Join your show</h1>
       <input class="join__in" id="joinIn" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" maxlength="12" placeholder="Code" aria-label="Code from your computer">
       <button class="tb tb--big tb--primary" type="button" id="joinBtn">Join</button>
-      <button class="tb tb--big" type="button" id="scanBtn" aria-disabled="true" data-tip="Comes later. Type the code for now."><span class="off-mark" aria-hidden="true">i</span> Scan code</button>
+      <button class="tb tb--big" type="button" id="scanBtn" aria-disabled="true" data-tip="Scan unavailable"><span class="off-mark" aria-hidden="true">i</span> Scan code</button>
       <button class="tb tb--quiet" type="button" id="joinBack">Back to setup</button>
     </div>
   </section>

@@ -184,7 +184,7 @@ export async function run({ browser, base, out }) {
     const busyContrast = await paintedContrast(suggest);
     assert.ok(busyContrast >= 4.5, `${name}: Thinking… reads at ${busyContrast.toFixed(2)}:1 on the card's foot`);
     assert.deepEqual([await suggest.getAttribute("aria-disabled"), await suggest.getAttribute("aria-busy"), await suggest.getAttribute("data-tip")], ["true", "", "Your agent is thinking."], `${name}: busy, taking no press, with its reason`);
-    assert.deepEqual(await light(), { cls: "dot dot--think", label: "Agent is thinking", tip: "Agent is thinking. The card stays until it is ready." }, `${name}: the quiet light breathes`);
+    assert.deepEqual(await light(), { cls: "dot dot--think", label: "Agent is thinking", tip: "Agent is thinking." }, `${name}: the quiet light breathes`);
     assert.equal((await card()).q, "How did it start?", `${name}: the card keeps its question while the agent thinks`);
     assert.deepEqual(await next.boundingBox(), box, `${name}: the thinking light does not move the card`);
     assert.equal(await text("#turnChip"), "1 turn", `${name}: one turn`);
@@ -294,7 +294,7 @@ export async function run({ browser, base, out }) {
     await page.waitForFunction(() => document.querySelector("#suggestBtn").getAttribute("aria-disabled") === "true");
     assert.deepEqual(await card(), onCard, `${name}: the card keeps its question`);
     assert.deepEqual([await text("#suggestBtn"), await suggest.getAttribute("data-tip")], ["i Suggest now · no agent", "No agent connected. The next question comes from your list."], `${name}: "no agent" on Suggest now`);
-    assert.deepEqual(await light(), { cls: "dot", label: "No agent", tip: "No agent: the next question comes from your list." }, `${name}: the light is grey`);
+    assert.deepEqual(await light(), { cls: "dot", label: "No agent", tip: "No agent connected." }, `${name}: the light is grey`);
     await press(page.locator("#askedBtn"));
     assert.ok((await text("#qMain")).length > 0, `${name}: Asked still moves on from the list`);
     await shot("no-agent");

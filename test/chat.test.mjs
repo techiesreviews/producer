@@ -315,12 +315,12 @@ test("Connect Restream chat: switched off with its reason, then ready, connectin
   assert.deepEqual([ready.text, ready.off, ready.state], ["Connect Restream chat", "", null]);
   assert.match(ready.tip, /its own Restream connection/);
   assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "asking", name }), name }), { state: "busy", text: "Connecting chat…", tip: "Waiting for Claude Code to read your Restream chat.", off: "" });
-  assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name }), { state: "ok", text: "Restream chat connected ✓", tip: "Claude Code reads your Restream chat. Press to disconnect.", off: "" });
+  assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name }), { state: "ok", text: "Restream chat connected ✓", tip: "Claude Code reads your Restream chat.", off: "" });
   const waiting = chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "waiting", name, note: "no live stream yet" }), name });
   assert.deepEqual([waiting.state, waiting.text], ["busy", "Chat · waiting for your live stream"]);
   assert.match(waiting.tip, /no live stream yet/);
   assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "failed", reason: "No Restream connection." }), name }), { state: "error", text: "Chat not connected · try again", tip: "No Restream connection.", off: "" });
-  assert.equal(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name: "Codex" }).tip, "Claude Code reads your Restream chat. Press to disconnect.", "the agent that connected is named");
+  assert.equal(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name: "Codex" }).tip, "Claude Code reads your Restream chat.", "the agent that connected is named");
 });
 
 

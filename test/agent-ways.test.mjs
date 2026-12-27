@@ -20,22 +20,12 @@ test("the chips: Claude Code says nothing, Codex warns about safe mode, T3 Code 
   const { claude, codex, t3 } = AGENT_WAYS;
   assert.equal(claude.name, "Claude Code");
   assert.equal(claude.chipTip, null, "a fast way carries no tooltip");
-  assert.equal(claude.tag, null, "and no label");
   assert.equal(codex.name, "Codex");
-  assert.equal(codex.chipTip, "Codex blocks the network in safe mode: allow network or use the MCP line");
-  assert.equal(codex.tag, null);
+  assert.equal(codex.chipTip, "Codex blocks the network in safe mode.");
   assert.equal(t3.name, "T3 Code");
-  assert.equal(t3.tag, "slower");
-  assert.match(t3.chipTip, /about 6 seconds/);
   assert.match(t3.chipTip, /cannot take a private MCP line/, "its tooltip says it has no MCP line");
   assert.equal(t3.mcp, null, "T3 Code has no MCP way");
   assert.ok(claude.mcp && codex.mcp, "Claude Code and Codex have one");
-  // The paste way is the slower one for all three: Claude Code (4.3 s a cue with the shortened message, card 186; 5.3 s
-  // with the first long one, TOOLS-170; MCP 2.5 s),
-  // Codex (7.8 s against 3.3 s) and T3 Code (6.1 s). Claude Code and Codex have the faster MCP way beside it.
-  assert.deepEqual([claude.pasteSlow, codex.pasteSlow, t3.pasteSlow], [true, true, true]);
-  // The paste way's own note: only Codex has one (the same words as its chip).
-  assert.deepEqual([claude.pasteNote, codex.pasteNote, t3.pasteNote], [null, codex.chipTip, null]);
 });
 
 test("a later chat without the token variable breaks nothing: Claude Code's header has a default that Claude Code reads without a warning", () => {
@@ -179,7 +169,7 @@ test("with the Prompter, every way's wording names both entries and both remove 
     assert.ok(mcp.both.idleTip.includes(mcp.both.remove) && mcp.both.onTip.includes(mcp.both.remove), `${a}: both tips name the removes`);
     assert.match(mcp.both.idleTip, new RegExp(`${name}'s settings`));
     assert.match(mcp.both.idleTip, /opens your Prompter/);
-    assert.match(mcp.both.onTip, /^Click to disconnect both\./);
+    assert.match(mcp.both.onTip, /^Disconnect both\./);
     for (const tip of [mcp.both.idleTip, mcp.both.onTip]) assert.ok(!tip.includes("\n"));
   }
 });

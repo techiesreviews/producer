@@ -77,7 +77,7 @@ const STUDIO = { restream: "Restream Studio", wave: "Wave.video" };
  * "error" with its `problem`) and the `stream` picked in "I stream with" (OBS has no studio tab). `off` means switched off: the
  * reason is the tip. `engine` is "browser" when the browser's speech service is picked: it takes the host's microphone
  * only, so the tab stays off (a guest agreed to being turned into text on this computer, not to Google).
- * The echo advice (headphones for the host) lives in the tips, not on the screen.
+ * The idle button warns about guest audio leaking into the microphone.
  */
 export function tabButton({ feature, guest, phase, problem, stream, engine }) {
   const off = (tip) => ({ off: true, state: null, text: TAB_LABEL, tip });
@@ -87,9 +87,9 @@ export function tabButton({ feature, guest, phase, problem, stream, engine }) {
   if (guest === "solo") return off("Solo show: no guest to hear.");
   if (engine === "browser") return off("Browser service hears your microphone only. Without headphones your guest's voice goes to it too.");
   if (phase === "busy") return { off: false, state: "busy", text: "Pick the tab…", tip: null };
-  if (phase === "on") return { off: false, state: "ok", text: `${STUDIO[stream] || "Studio"} tab`, tip: "Hearing this tab as your guest. Headphones keep the guest out of your microphone. Press to stop sharing." };
+  if (phase === "on") return { off: false, state: "ok", text: `${STUDIO[stream] || "Studio"} tab`, tip: "Hearing this tab as your guest." };
   if (phase === "error") return { off: false, state: "error", ...tabProblem(problem) };
-  return { off: false, state: null, text: TAB_LABEL, tip: 'Pick a browser tab and tick "Also share tab audio". Wear headphones, or your microphone hears your guest too.' };
+  return { off: false, state: null, text: TAB_LABEL, tip: 'Without headphones your microphone hears your guest too.' };
 }
 
 /** Why "Open producer screen" cannot open yet, or "" when it can: the first missing step, in the order shown. */

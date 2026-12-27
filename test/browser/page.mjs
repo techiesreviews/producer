@@ -47,12 +47,12 @@ const standInPrompter = (context, base) => context.route(`${PROMPTER}/**`, (rout
 // The suites that check something else turn the Prompter switch off (it is on by default).
 const prompterOff = (page) => page.locator("#prompterSw").evaluate((b) => b.click());
 
-const AGENTS = "Claude Code Codex T3 Code slower i API key";
-const CODEX_TIP = "Codex blocks the network in safe mode: allow network or use the MCP line";
-const T3_TIP = "Slower: about 6 seconds an answer. T3 Code cannot take a private MCP line, so it uses the connect message.";
+const AGENTS = "Claude Code Codex T3 Code i API key";
+const CODEX_TIP = "Codex blocks the network in safe mode.";
+const T3_TIP = "T3 Code cannot take a private MCP line.";
 const LOCK_TIP = "Disconnect first to pick another agent.";
-const T3_MCP_TIP = "T3 Code cannot take a private MCP line. Use the connect message.";
-const TEST_TIP = "Warm-up before you go live. For quicker answers, pick a fast model setting and use a fresh small chat.";
+const T3_MCP_TIP = "T3 Code cannot take a private MCP line.";
+const TEST_TIP = null;
 const GUEST = ["Yes", "No · my mic only"];
 const KEY_TIP = "Comes later: your own paid AI key, capped at about €5 per stream.";
 const OFF_REASON = "Firefox does not let web pages receive the sound of a shared tab, so the guest cannot be heard here. Use Chrome or Edge.";
@@ -88,7 +88,7 @@ async function checkSetup(page, name, { phone, touch, chip, tabOff, service = tr
   const words = (await page.locator("#screen").innerText()).replace(/\s+/g, " ").trim();
   const label = await page.locator("#browserChip").innerText();
   assert.match(label, chip, `${name}: the browser chip names this browser`);
-  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message slower Connect with MCP recommended Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet i Read through my agent i AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB 8 Tablet screen Pair a tablet Use as second screen Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
+  assert.match(words, new RegExp(`^Set up ${label} 1 Show type Solo show With a guest 2 I stream with ${STREAM.join(" ")} 3 AI agent ${AGENTS} Copy connect message Connect with MCP Show questions on my Prompter too 4 Show, points & plan i Let my agent load it Load demo show Paste it myself 5 Viewer chat i Restream chat · not available yet i Read through my agent i AI picks 6 Sound Microphone 7 Speech to text On this computer ${service ? "Browser service · audio goes to Google" : "i Browser service"} Load speech model · \\d+ MB 8 Tablet screen Pair a tablet Use as second screen Open without listening Open producer screen$`), `${name}: the screen says only its labels`);
   assert.equal(await page.locator(".step").count(), 9, `${name}: nine steps, one per feature that exists (the guest step hidden on a solo show)`);
   const options = page.locator("#streamSeg button");
   assert.deepEqual(await options.allInnerTexts(), STREAM, `${name}: the four choices`);
@@ -277,8 +277,7 @@ async function checkTabSound(page, name, out, { touch, reason }) {
   } else {
     assert.equal(await btn.getAttribute("aria-disabled"), null, `${name}: ready in this browser`);
     const idle = await btn.getAttribute("data-tip");
-    assert.match(idle, /^Pick a browser tab and tick "Also share tab audio"\./, `${name}: the tooltip says how to share`);
-    assert.match(idle, /Wear headphones/, `${name}: and asks the host for headphones`);
+    assert.match(idle, /microphone hears your guest/, `${name}: the privacy warning stays`);
     if (touch) await btn.tap(); else await btn.hover();
     await showsTip(idle);
     await shoot("ready");
@@ -479,12 +478,10 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
     assert.equal(await b.getAttribute("aria-disabled"), null, `${name}: ${v} is switched on`);
     assert.equal(await b.getAttribute("data-tip"), tip, `${name}: ${v} carries its note`);
   }
-  assert.equal(await page.locator('#agentSeg [data-v="t3"] .tag').innerText(), "slower", `${name}: T3 Code is labelled slower`);
-  assert.equal(await page.locator('#agentSeg .tag').count(), 1, `${name}: and only T3 Code is`);
   const key = page.locator('#agentSeg [data-v="key"]');
   assert.equal(await key.getAttribute("aria-disabled"), "true", `${name}: the API key is switched off`);
   assert.equal(await key.getAttribute("data-tip"), KEY_TIP, `${name}: and says when it comes`);
-  assert.deepEqual(await state(), { label: "Copy connect message slower", state: null, tip: "Copies a message. Paste it into Claude Code. Opens your Prompter too.", dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: off, Test hidden`);
+  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: null, dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: off, Test hidden`);
   // TOOLS-464: "Show questions on my Prompter too" is on by default, free to change, its state on itself.
   const sw = () => page.evaluate(() => {
     const b = document.getElementById("prompterSw");
@@ -525,7 +522,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   assert.equal(waiting.dot, "dot dot--think", `${name}: with the breathing dot`);
   // Without a clipboard (a browser that refuses the write), the message shows below, selected, and the tooltip says so.
   const boxShown = await page.locator("#agentMessage").isVisible();
-  assert.equal(waiting.tip, boxShown ? "Copy the message below, then paste it into Claude Code." : "Message copied. Paste it into Claude Code.", `${name}: the tooltip says what to do`);
+  assert.equal(waiting.tip, boxShown ? "Copy failed" : "Message copied", `${name}: the tooltip says what to do`);
   await page.waitForFunction(() => __relay.sockets.length === 1);
   const socket = await page.evaluate(() => ({ url: __relay.sockets[0].url, protocols: __relay.sockets[0].protocols }));
   assert.equal(socket.url, `${base.replace("http", "ws")}/api/relay`, `${name}: the relay is this site's`);
@@ -547,13 +544,13 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   assert.deepEqual(context.result, { questions: [], segments: [], seq: 0 }, `${name}: the page answers get_context`);
   await page.waitForFunction(() => document.getElementById("connectBtn").dataset.state === "ok");
   const open = await page.evaluate(() => document.querySelector("#tip[data-on]")?.textContent ?? null);
-  const DISCONNECT_TIP = "Click to disconnect. Your Prompter disconnects too.";
+  const DISCONNECT_TIP = "Disconnect. Your Prompter disconnects too.";
   assert.ok(open === null || open === DISCONNECT_TIP, `${name}: an open tooltip follows the new state (${open})`);
   assert.deepEqual(await state(), { label: "Claude Code connected", state: "ok", tip: DISCONNECT_TIP, dot: "dot dot--ok", test: "Test", testTip: TEST_TIP, done: false }, `${name}: connected (the Prompter still waits; the press ends it too, and says so)`);
   // The agent links to the Prompter too: the button says both, the switch shows the steady dot.
   await tab.evaluate((base) => opener.postMessage({ type: "prompter:link", state: "on" }, base), base);
   await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Connected: Producer + Prompter");
-  assert.deepEqual(await state(), { label: "Connected: Producer + Prompter", state: "ok", tip: "Click to disconnect both.", dot: "dot dot--ok", test: "Test", testTip: TEST_TIP, done: false }, `${name}: connected to both`);
+  assert.deepEqual(await state(), { label: "Connected: Producer + Prompter", state: "ok", tip: "Disconnect both.", dot: "dot dot--ok", test: "Test", testTip: TEST_TIP, done: false }, `${name}: connected to both`);
   assert.deepEqual(await sw(), { label: "Show questions on my Prompter too", checked: "true", locked: true, tip: "Your agent is linked to your Prompter: your questions show there too. Disconnect first to change it.", dot: "dot dot--ok" }, `${name}: the switch says the Prompter is linked`);
   // A message from another page, or from the Prompter's address but not the tab this page opened, changes nothing.
   await page.evaluate(() => postMessage({ type: "prompter:link", state: "off" }, "*"));
@@ -588,7 +585,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   await page.locator('#agentSeg [data-v="claude"]').focus();
   const order = [];
   for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim())); }
-  assert.deepEqual(order, ["i Codex", "i T3 Code slower", "i API key", "connectBtn", "testBtn"], `${name}: Tab order (the other agents are locked while connected; the way not used steps aside)`);
+  assert.deepEqual(order, ["i Codex", "i T3 Code", "i API key", "connectBtn", "testBtn"], `${name}: Tab order (the other agents are locked while connected; the way not used steps aside)`);
   await page.keyboard.press("Escape");
 
   // Layout: every control inside the window; on a touch screen each one is finger-sized.
@@ -598,12 +595,12 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
 
   // Disconnect: the token is revoked and the step starts over; nothing was kept in the browser.
   await press(connect);
-  await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Copy connect message slower");
+  await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Copy connect message");
   assert.equal(await page.evaluate(() => __relay.revoked), true, `${name}: Disconnect revokes the token`);
   await tab.waitForFunction(() => __heard.at(-1)?.type === "prompter:disconnect");
   assert.deepEqual(await sw(), { label: "Show questions on my Prompter too", checked: "true", locked: false, tip: SW_ON, dot: null }, `${name}: Disconnect tells the Prompter tab too, and frees the switch`);
   await tab.close();
-  assert.deepEqual(await state(), { label: "Copy connect message slower", state: null, tip: "Copies a message. Paste it into Claude Code. Opens your Prompter too.", dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: back to off`);
+  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: null, dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: back to off`);
   const kept = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }));
   assert.deepEqual(kept, { local: 0, session: 0, cookie: "" }, `${name}: the token was never stored`);
   // Leaving or reloading the page revokes the token too (the page keeps none), and tells the Prompter tab.
@@ -618,7 +615,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   assert.equal(await page.evaluate(() => __relay.revoked), true, `${name}: leaving the page revokes the token`);
   await tab2.waitForFunction(() => __heard.at(-1)?.type === "prompter:disconnect");
   await tab2.close();
-  assert.equal((await state()).label, "Copy connect message slower", `${name}: and the step starts over`);
+  assert.equal((await state()).label, "Copy connect message", `${name}: and the step starts over`);
   await page.evaluate(() => document.activeElement?.blur());
   return shots;
 }
@@ -677,7 +674,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   await showsTip(CODEX_TIP);
   await shoot("codex-tip");
   await press(chip("t3"));
-  assert.deepEqual(await pressed(), ["T3 Code slower"], `${name}: and T3 Code`);
+  assert.deepEqual(await pressed(), ["T3 Code"], `${name}: and T3 Code`);
   if (!touch) await chip("t3").hover();
   await showsTip(T3_TIP);
   await shoot("t3-tip");
@@ -712,50 +709,30 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   assert.deepEqual(await pressed(), ["Claude Code"], `${name}: moving over the chips by keyboard picks nothing`);
 
   // Idle, per agent: the words and tips of the two ways.
-  const idle = (agent, pasteTip, slow) => ({
-    paste: { label: slow ? "Copy connect message slower" : "Copy connect message", state: null, tip: pasteTip, off: false, shown: true },
+  const idle = (agent, pasteTip) => ({
+    paste: { label: "Copy connect message", state: null, tip: pasteTip, off: false, shown: true },
     mcp: agent.mcp
-      ? { label: "Connect with MCP recommended", state: null, tip: agent.mcp.idleTip, off: false, shown: true }
+      ? { label: "Connect with MCP", state: null, tip: agent.mcp.idleTip, off: false, shown: true }
       : { label: "i Connect with MCP", state: null, tip: T3_MCP_TIP, off: true, shown: true },
   });
-  assert.deepEqual(await view(), idle(AGENT_WAYS.claude, "Copies a message. Paste it into Claude Code.", true), `${name}: Claude Code, idle`);
-  assert.deepEqual([await page.locator("#connectBtn .tag").innerText(), await page.locator("#mcpBtn .tag").innerText()], ["slower", "recommended"], `${name}: Claude Code: the message way is slower, Connect with MCP is recommended`);
+  assert.deepEqual(await view(), idle(AGENT_WAYS.claude, null), `${name}: Claude Code, idle`);
   // The keyboard reaches every control of the idle step, in order.
   await chip("claude").focus();
   const order = [];
   for (let i = 0; i < 5; i++) { await page.keyboard.press("Tab"); order.push(await page.evaluate(() => document.activeElement.id || document.activeElement.textContent.trim())); }
-  assert.deepEqual(order, ["Codex", "T3 Code slower", "i API key", "connectBtn", "mcpBtn"], `${name}: Tab order, idle`);
+  assert.deepEqual(order, ["Codex", "T3 Code", "i API key", "connectBtn", "mcpBtn"], `${name}: Tab order, idle`);
   await page.keyboard.press("Escape");
   await reset();
   await pick("codex");
-  assert.deepEqual(await view(), idle(AGENT_WAYS.codex, `Copies a message. Paste it into Codex. ${CODEX_TIP}.`, true), `${name}: Codex, idle: its paste way is the slower one and carries the warning`);
-  assert.equal(await page.locator("#connectBtn .tag").innerText(), "slower", `${name}: the slower label sits on the paste way`);
-  assert.equal(await page.locator("#mcpBtn .tag").innerText(), "recommended", `${name}: Codex: the recommended label sits on Connect with MCP`);
+  assert.deepEqual(await view(), idle(AGENT_WAYS.codex, CODEX_TIP), `${name}: Codex, idle: its paste way is labelled with the warning`);
   await shoot("codex-idle");
   await pick("t3");
-  assert.deepEqual(await view(), idle(AGENT_WAYS.t3, "Copies a message. Paste it into T3 Code.", false), `${name}: T3 Code, idle: no MCP way`);
-  assert.equal(await page.locator("#connectBtn .tag").count(), 0, `${name}: T3 Code's chip already says slower, so its button does not say it twice`);
-  assert.equal(await page.locator("#mcpBtn .tag").count(), 0, `${name}: T3 Code has no MCP way to recommend`);
-  // The "slower" label reads at 4.5:1 on its own fill, as the browser paints it: on the picked chip (over the ink fill)
-  // and on the paste button (over the page's surface).
-  const tagContrast = (selector, under) => page.locator(selector).evaluate((el, under) => {
-    const c = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
-    const px = (...fills) => { for (const f of fills) { c.fillStyle = f; c.fillRect(0, 0, 1, 1); } return [...c.getImageData(0, 0, 1, 1).data].slice(0, 3); };
-    const base = getComputedStyle(el.closest(under)).backgroundColor;
-    const lum = (rgb) => { const [x, y, z] = rgb.map((v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * x + 0.7152 * y + 0.0722 * z; };
-    const [hi, lo] = [lum(px(getComputedStyle(el).color)), lum(px(base === "rgba(0, 0, 0, 0)" ? "white" : base, getComputedStyle(el).backgroundColor))].sort((p, q) => q - p);
-    return (hi + 0.05) / (lo + 0.05);
-  }, under);
-  assert.ok(await tagContrast('#agentSeg [data-v="t3"] .tag', "button") >= 4.5, `${name}: the label on the picked chip reads at 4.5:1`);
-  await pick("codex");
-  assert.ok(await tagContrast("#connectBtn .tag", ".steps") >= 4.5, `${name}: the label on the paste button reads at 4.5:1`);
-  assert.ok(await tagContrast("#mcpBtn .tag", ".steps") >= 4.5, `${name}: the recommended label on Connect with MCP reads at 4.5:1`);
-  assert.ok(await tagContrast('#agentSeg [data-v="t3"] .tag', ".seg") >= 4.5, `${name}: the label on an unpicked chip reads at 4.5:1`);
+  assert.deepEqual(await view(), idle(AGENT_WAYS.t3, null), `${name}: T3 Code, idle: no MCP way`);
   // Layout: everything inside the window, finger-sized on a touch screen, in the two states with the longest labels:
-  // Claude Code and Codex ("Copy connect message slower" beside "Connect with MCP recommended") and T3 Code (its chip's tag).
+  // Claude Code and Codex ("Copy connect message" beside "Connect with MCP") and T3 Code (its chip's tag).
   const fits = async (who) => {
     const { width, scrollWidth, boxes } = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, boxes: [...document.querySelectorAll("#sAgent button:not([hidden])")].map((b) => b.getBoundingClientRect().toJSON()) }));
-    assert.ok(scrollWidth <= width, `${name}: ${who}: no sideways scroll with the tags`);
+    assert.ok(scrollWidth <= width, `${name}: ${who}: no sideways scroll with the agent controls`);
     for (const b of boxes) assert.ok(b.left >= 0 && b.right <= width + 0.5, `${name}: ${who}: step 2 fits the window`);
     if (touch) for (const b of boxes) assert.ok(b.height >= 44, `${name}: ${who}: finger-sized (${b.height}px)`);
   };
@@ -791,7 +768,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Waiting for Codex…");
   const tokenA = await lastToken();
   let w = await view();
-  assert.equal(w.mcp.shown && w.mcp.off === false && w.mcp.label === "Connect with MCP recommended", true, `${name}: Codex waiting on the message: Connect with MCP is still there`);
+  assert.equal(w.mcp.shown && w.mcp.off === false && w.mcp.label === "Connect with MCP", true, `${name}: Codex waiting on the message: Connect with MCP is still there`);
   await page.evaluate(() => { __relay.revoked = false; });
   const w1 = await sockets();
   await press(page.locator("#mcpBtn"));
@@ -805,7 +782,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   // A new pick while it waits gives that wait up too: nothing is left connected or locked.
   await page.evaluate(() => { __relay.revoked = false; });
   await press(chip("claude"));
-  await page.waitForFunction(() => document.getElementById("mcpBtn").textContent === "Connect with MCP recommended");
+  await page.waitForFunction(() => document.getElementById("mcpBtn").textContent === "Connect with MCP");
   assert.equal(await page.evaluate(() => __relay.revoked), true, `${name}: a new pick while waiting revokes the token`);
   assert.deepEqual(await pressed(), ["Claude Code"], `${name}: and the pick is the new one`);
   assert.equal((await view()).mcp.state, null, `${name}: nothing is waiting any more`);
@@ -827,7 +804,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
     const boxShown = await page.locator("#agentMessage").isVisible();
     if (clipboard) assert.equal(boxShown, false, `${name}: ${agent.name}: the line shows below only when the browser gave no clipboard`);
     let v = await view();
-    assert.deepEqual(v.mcp, { label, state: "busy", tip: boxShown ? "Copy the line below, then run it in a terminal." : "Line copied. Run it in a terminal.", off: false, shown: true }, `${name}: ${agent.name}: waiting`);
+    assert.deepEqual(v.mcp, { label, state: "busy", tip: boxShown ? "Copy failed" : "Line copied", off: false, shown: true }, `${name}: ${agent.name}: waiting`);
     assert.equal(await page.locator("#mcpBtn .dot").evaluate((el) => el.className), "dot dot--think", `${name}: ${agent.name}: with the breathing dot`);
     // While the page only waits nothing is locked: the other way and the other agents stay open (a wait can be given up).
     assert.equal(v.paste.shown && v.paste.state === null, true, `${name}: ${agent.name}: the message way stays open while this one waits`);
@@ -846,11 +823,6 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
     for (const other of Object.keys(AGENT_WAYS).filter((k) => k !== agentKey)) {
       assert.equal(await chip(other).getAttribute("aria-disabled"), "true", `${name}: ${other} is locked`);
       assert.equal(await chip(other).getAttribute("data-tip"), LOCK_TIP, `${name}: ${other} says why`);
-    }
-    if (agentKey === "claude") {
-      const colours = await page.evaluate(() => { const c = document.querySelector('#agentSeg [data-v="t3"]'); return { chip: getComputedStyle(c).color, tag: getComputedStyle(c.querySelector(".tag")).color, fill: getComputedStyle(c.querySelector(".tag")).backgroundColor }; });
-      assert.equal(colours.tag, colours.chip, `${name}: the locked T3 Code's label is switched off with it`);
-      assert.equal(colours.fill, "rgba(0, 0, 0, 0)", `${name}: and has no fill`);
     }
     // Test works the same through MCP: a cue to the waiting agent, the answer in the next wait.
     await page.evaluate(() => { window.__wait = __relay.call("wait_for_cue", { seq: 0, holdMs: 25000 }); });
@@ -871,7 +843,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
     // Disconnect: the token is revoked, both ways are back, and the agents are free again with their own notes.
     await page.evaluate(() => { __relay.revoked = false; });
     await press(page.locator("#mcpBtn"));
-    await page.waitForFunction(() => document.getElementById("mcpBtn").textContent === "Connect with MCP recommended");
+    await page.waitForFunction(() => document.getElementById("mcpBtn").textContent === "Connect with MCP");
     assert.equal(await page.evaluate(() => __relay.revoked), true, `${name}: ${agent.name}: Disconnect revokes the token`);
     v = await view();
     assert.equal(v.paste.shown && v.mcp.shown, true, `${name}: ${agent.name}: both ways are back`);
@@ -902,7 +874,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
 
   // Back to the start, and nothing was stored.
   await pick("claude");
-  assert.deepEqual(await view(), idle(AGENT_WAYS.claude, "Copies a message. Paste it into Claude Code.", true), `${name}: back to the start`);
+  assert.deepEqual(await view(), idle(AGENT_WAYS.claude, null), `${name}: back to the start`);
   const kept = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }));
   assert.deepEqual(kept, { local: 0, session: 0, cookie: "" }, `${name}: nothing was stored`);
   await reset();
@@ -1355,7 +1327,7 @@ export async function run({ browser, playwright, base, out }) {
     await page.waitForFunction(() => !document.getElementById("agentMessage").hidden);
     const byHand = await page.evaluate(() => ({ text: document.getElementById("agentMessage").value, tip: document.getElementById("connectBtn").dataset.tip }));
     assert.ok(byHand.text.includes("T='") && !byHand.text.includes(PROMPTER), "a refused copy without the Prompter: the producer's message shows to copy by hand");
-    assert.equal(byHand.tip, "Copy the message below, then paste it into Claude Code.", "a refused copy: the button says to copy the message below");
+    assert.equal(byHand.tip, "Copy failed", "a refused copy: the button says to copy the message below");
     await page.unroute(`${PROMPTER}/api/agent-token`);
     const pagesRetry = context.pages().length;
     await page.locator("#connectBtn").click();
@@ -1365,7 +1337,7 @@ export async function run({ browser, playwright, base, out }) {
     assert.ok(retried.includes("T='"), "a copy pressed again that works: the newest message is copied");
     assert.deepEqual(
       await page.evaluate(() => ({ box: !document.getElementById("agentMessage").hidden, tip: document.getElementById("connectBtn").dataset.tip })),
-      { box: false, tip: "Message copied. Paste it into Claude Code." },
+      { box: false, tip: "Message copied" },
       "a copy pressed again that works: the old message to copy by hand goes and the button says the message was copied",
     );
     await giveUp();
@@ -1472,7 +1444,7 @@ export async function run({ browser, playwright, base, out }) {
     // the MCP button when another agent with that way is picked.
     await page.locator("#mcpBtn").click();
     await page.waitForFunction(() => document.getElementById("mcpBtn").textContent === "No connection · try again");
-    assert.equal((await page.locator("#connectBtn").innerText()).replace(/\s+/g, " "), "Copy connect message slower", "no token: the message button is not marked");
+    assert.equal((await page.locator("#connectBtn").innerText()).replace(/\s+/g, " "), "Copy connect message", "no token: the message button is not marked");
     await page.locator('#agentSeg [data-v="codex"]').click();
     assert.equal(await page.locator("#mcpBtn").innerText(), "No connection · try again", "no token: still said on the MCP button for Codex");
     await page.locator('#agentSeg [data-v="claude"]').click();
@@ -1487,7 +1459,7 @@ export async function run({ browser, playwright, base, out }) {
     });
     assert.ok(box.focused && box.start === 0 && box.end === box.length, "no clipboard: the message shows, focused and selected");
     assert.ok(box.value.includes(`T='${box.protocols[1].slice(2)}'; U='${base}/mcp'`) && box.value.includes("while o=$(curl"), "it holds this page's token, address and loop");
-    assert.equal(box.tip, "Copy the message below, then paste it into Claude Code.", "the tooltip says so");
+    assert.equal(box.tip, "Copy failed", "the tooltip says so");
     const shot = join(out, "page-desktop-light-agent-no-clipboard.png");
     const r = await page.locator("#sAgent").boundingBox();
     await page.screenshot({ path: shot, clip: { x: 0, y: Math.max(0, r.y - 8), width: 1366, height: r.height + 24 } });

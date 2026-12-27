@@ -167,7 +167,7 @@ test("the button: switched off with its reason until an agent is connected", () 
   const on = loadButton({ agent: "on", load });
   assert.equal(on.off, "");
   assert.equal(on.text, "Let my agent load it");
-  assert.equal(on.tip, "Claude Code sends the show name, guest, questions and run order. You can still change them.");
+  assert.equal(on.tip, "Claude Code");
 });
 
 test("the button: asking, loaded (as in the mock-up), and failed", () => {
@@ -183,7 +183,7 @@ test("the button: asking, loaded (as in the mock-up), and failed", () => {
   assert.equal(loaded.state, "ok");
   assert.equal(loaded.text, "Questions loaded by your agent · 12 questions · 5 parts ✓", "as in the approved prototype (TOOLS-343)");
   assert.equal(loadButton({ agent: "on", load: { phase: "loaded", name: "Claude Code", plan }, solo: true }).text, "Points loaded by your agent · 12 points · 5 parts ✓", "a solo show's list is the host's points");
-  assert.equal(loaded.tip, "Your agent loads the show by itself when it connects. Press to load it again.");
+  assert.equal(loaded.tip, "Reload show");
   assert.equal(loaded.primary, false);
   // The agent leaving does not undo what it loaded.
   assert.equal(loadButton({ agent: "off", load: { phase: "loaded", name: "Claude Code", plan } }).text, loaded.text);

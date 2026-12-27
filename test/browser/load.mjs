@@ -130,7 +130,7 @@ export async function run({ browser, base, out }) {
     await page.waitForFunction(() => window.__relay.sockets.length === 1 && window.__relay.sockets[0].readyState === 1);
     await page.evaluate(() => window.__relay.call("get_context"));
     await page.waitForFunction(() => document.querySelector("#loadBtn").getAttribute("aria-disabled") === null);
-    assert.deepEqual(await button(), { text: "Let my agent load it", state: null, off: null, tip: "Claude Code sends the show name, guest, questions and run order. You can still change them." }, `${name}: ready once the agent is connected`);
+    assert.deepEqual(await button(), { text: "Let my agent load it", state: null, off: null, tip: "Claude Code" }, `${name}: ready once the agent is connected`);
     await shot("ready");
     ok(`${name}: ready once the agent is connected, the tooltip says what the agent sends`);
 
@@ -150,7 +150,7 @@ export async function run({ browser, base, out }) {
     // The agent's load_show: the show lands in the plan box, the top bar and the button; nothing else moves.
     const loaded = await page.evaluate((show) => window.__relay.call("load_show", show), SHOW);
     assert.deepEqual(loaded.result, { loaded: true, questions: 4, parts: 2 }, `${name}: the page answers what it loaded`);
-    assert.deepEqual(await button(), { text: "Questions loaded by your agent · 4 questions · 2 parts ✓", state: "ok", off: null, tip: "Your agent loads the show by itself when it connects. Press to load it again." }, `${name}: Questions loaded by your agent, as in the approved prototype`);
+    assert.deepEqual(await button(), { text: "Questions loaded by your agent · 4 questions · 2 parts ✓", state: "ok", off: null, tip: "Reload show" }, `${name}: Questions loaded by your agent, as in the approved prototype`);
     assert.equal(await load.getAttribute("class"), "tb", `${name}: no longer the orange look`);
     const loadedContrast = await paintedContrast(load);
     assert.ok(loadedContrast >= 4.5, `${name}: the loaded state reads at ${loadedContrast.toFixed(2)}:1`);
@@ -214,7 +214,7 @@ export async function run({ browser, base, out }) {
     await page.waitForFunction(() => !document.querySelector("#tip").hasAttribute("data-on"));
     await page.locator("#planBtn").click();
     await page.locator("#planIn").fill(HOST_PLAN);
-    assert.deepEqual(await button(), { text: "Let my agent load it", state: null, off: null, tip: "Claude Code sends the show name, guest, questions and run order. You can still change them." }, `${name}: after the host's edit the button is ready again`);
+    assert.deepEqual(await button(), { text: "Let my agent load it", state: null, off: null, tip: "Claude Code" }, `${name}: after the host's edit the button is ready again`);
     assert.equal(await text("#planBtn"), "1 question · 1 part ✓", `${name}: the host's plan reads as typed`);
     assert.match(await refused(SHOW), /The host already has a plan in the page\. Ask the host to press Let my agent load it/, `${name}: the agent cannot overwrite what the host typed`);
     assert.equal(await page.locator("#planIn").inputValue(), HOST_PLAN, `${name}: the host's plan stays`);

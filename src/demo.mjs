@@ -60,8 +60,8 @@ export function playDemoChat({ onPhase, onMessage, timers = globalThis }) {
 
 /** The chat button while the demo chat is on. */
 export const demoChatButton = (phase) => phase === "reconnecting"
-  ? { text: "Demo chat · reconnecting…", state: "busy", tip: "A made-up drop: the questions and the show clock stay. Press to clear the demo chat.", off: "" }
-  : { text: "Demo chat · simulated", state: "ok", tip: "Made-up viewers for trying Use, Answered and Skip. More write once the show starts. Press to clear the demo chat.", off: "" };
+  ? { text: "Demo chat · reconnecting…", state: "busy", tip: "Clear demo chat", off: "" }
+  : { text: "Demo chat · simulated", state: "ok", tip: "Clear demo chat", off: "" };
 
 /**
  * The plan step's "Load demo show" for the state it is in. loaded: the demo is in the plan box and has not been edited;
@@ -72,6 +72,6 @@ export const demoChatButton = (phase) => phase === "reconnecting"
 export function demoButton({ loaded, locked, confirm = false }) {
   const off = locked ? "The show has started, so the plan stays as it is." : "";
   if (confirm && !locked) return { state: "error", text: "Replace your plan? · press again", tip: "The plan in the box is replaced by the demo. Press again to do it, or leave it as it is.", off };
-  if (loaded) return { state: "ok", text: "Demo loaded ✓", tip: "A sample show, not a real one. Change it in the box, or load your own.", off };
-  return { state: null, text: "Load demo show", tip: "Fills in a sample show to try the whole screen. Nothing is stored. You can still change it.", off };
+  if (loaded) return { state: "ok", text: "Demo loaded ✓", tip: "Demo show", off };
+  return { state: null, text: "Load demo show", tip: "Nothing is stored.", off };
 }

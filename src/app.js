@@ -4,7 +4,7 @@ import { detectBrowser } from "./browser.mjs";
 import { browserService, listeningSign, openBlocked } from "./listen.mjs";
 import { createTapOpener } from "./audio-tap.mjs";
 import { createListening } from "./listening.mjs";
-import { clockText, PLAN_EXAMPLE, planButton, runPosition, showLine } from "./runorder.mjs";
+import { clockText, planButton, runPosition, showLine } from "./runorder.mjs";
 import { CUE, readReport } from "./protocol.mjs";
 import { chatButton, chatStampOf, createChat } from "./chat.mjs";
 import { createCoaching } from "./coaching.mjs";
@@ -16,7 +16,7 @@ import { findQuestions, markWords } from "./find.mjs";
 import { buildReport, REPORT_EMPTY, REPORT_WAIT_MS, reportFileName, reportMarkdown } from "./report.mjs";
 import { installTooltip } from "./ui/tooltip.mjs";
 import { keepRowFocus } from "./ui/rows.mjs";
-import { AGENT_WAYS, LOCK_TIP, mcpLine, NO_MCP_TIP, TEST_TIP } from "./agent-ways.mjs";
+import { AGENT_WAYS, LOCK_TIP, mcpLine, NO_MCP_TIP } from "./agent-ways.mjs";
 import { connectMessage } from "./agent-message.mjs";
 import { createShowPlan } from "./showplan.mjs";
 import { createPrompterLink, PROMPTER_ORIGIN, prompterAsks, prompterSwitchView } from "./prompter-link.mjs";
@@ -110,7 +110,6 @@ const copier = createConnectCopy({
   },
 });
 const dot = (kind) => Object.assign(document.createElement("span"), { className: `dot dot--${kind}` });
-const tag = (text) => Object.assign(document.createElement("span"), { className: "tag", textContent: text });
 const offMark = () => {
   const mark = Object.assign(document.createElement("span"), { className: "off-mark", textContent: "i" });
   mark.setAttribute("aria-hidden", "true");
@@ -122,7 +121,6 @@ let way = null; // "paste" or "mcp": the way the connection under way was starte
 for (const [v, w] of Object.entries(AGENT_WAYS)) {
   const chip = agentSeg.querySelector(`[data-v="${v}"]`);
   if (w.chipTip) chip.dataset.tip = w.chipTip;
-  if (w.tag) chip.append(" ", tag(w.tag));
 }
 
 // A button's state and words. An open tooltip on it follows: the new tip, or none.
@@ -136,7 +134,7 @@ function label(button, state, tip, ...content) {
 
 function renderAgent({ state, failed, test, passed }) {
   const key = agentKey();
-  const { name, pasteNote, pasteSlow, mcp } = AGENT_WAYS[key];
+  const { name, pasteNote, mcp } = AGENT_WAYS[key];
   if (state === "off" && !failed) way = null;
   if (state !== "waiting") { copyFailed = false; messageBox.hidden = true; }
   // Waiting can be left (pick another agent, press the other way: the unused token is revoked); a connected agent has
@@ -167,16 +165,14 @@ function renderAgent({ state, failed, test, passed }) {
     const mine = state !== "off" && kind === active; // this way carries the connection
     button.hidden = connected && !mine;
     button.removeAttribute("aria-disabled");
-    if (mine && both) label(button, "ok", kind === "mcp" ? mcp.both.onTip : "Click to disconnect both.", dot("ok"), "Connected: Producer + Prompter");
-    else if (mine && state === "on") label(button, "ok", `${kind === "mcp" ? mcp.onTip : "Click to disconnect."}${alsoPrompter}`, dot("ok"), `${name} connected`);
+    if (mine && both) label(button, "ok", kind === "mcp" ? mcp.both.onTip : "Disconnect both.", dot("ok"), "Connected: Producer + Prompter");
+    else if (mine && state === "on") label(button, "ok", `${kind === "mcp" ? mcp.onTip : "Disconnect."}${alsoPrompter}`, dot("ok"), `${name} connected`);
     else if (mine && state === "waiting") {
-      const tip = kind === "mcp"
-        ? (copyFailed ? "Copy the line below, then run it in a terminal." : "Line copied. Run it in a terminal.")
-        : (copyFailed ? `Copy the message below, then paste it into ${name}.` : `Message copied. Paste it into ${name}.`);
+      const tip = copyFailed ? "Copy failed" : kind === "mcp" ? "Line copied" : "Message copied";
       label(button, "busy", tip, dot("think"), `Waiting for ${name}…`);
-    } else if (mine) label(button, null, `${name} is connected in another tab. Click to use this tab.`, "Use this tab");
-    else if (kind === "paste") label(button, null, `Copies a message. Paste it into ${name}.${withPrompter ? " Opens your Prompter too." : ""}${pasteNote ? ` ${pasteNote}.` : ""}`, failure("paste") ?? "Copy connect message", ...(!failure("paste") && pasteSlow && mcp ? [" ", tag("slower")] : []));
-    else if (mcp) label(button, null, withPrompter ? mcp.both.idleTip : mcp.idleTip, failure("mcp") ?? "Connect with MCP", ...(!failure("mcp") ? [" ", tag("recommended")] : []));
+    } else if (mine) label(button, null, `${name} is connected in another tab.`, "Use this tab");
+    else if (kind === "paste") label(button, null, pasteNote, failure("paste") ?? "Copy connect message");
+    else if (mcp) label(button, null, withPrompter ? mcp.both.idleTip : mcp.idleTip, failure("mcp") ?? "Connect with MCP");
     else {
       label(button, null, NO_MCP_TIP, offMark(), " Connect with MCP");
       button.setAttribute("aria-disabled", "true");
@@ -187,7 +183,7 @@ function renderAgent({ state, failed, test, passed }) {
   if (test.state === "busy") label(testBtn, "busy", null, dot("think"), "Testing…");
   else if (test.state === "ok") label(testBtn, "ok", `Sample: "${test.sample}"`, `Test ✓ · ${test.seconds.toFixed(1)} s`);
   else if (test.state === "fail") label(testBtn, null, `No answer in ${AGENT_TEST_MS / 1000} seconds. Check ${name}, then test again.`, "Test · no answer");
-  else label(testBtn, null, TEST_TIP, "Test");
+  else label(testBtn, null, null, "Test");
   document.getElementById("sAgent").toggleAttribute("data-done", state === "on" && passed);
   renderPrompterSw(state, withPrompter);
 }
@@ -339,8 +335,6 @@ const demoBtn = $("demoBtn");
 const loadBtn = $("loadBtn");
 /** The plan box's text, the plan as last read clearly (null before), its run order with the show clock, the agent's notes, and how it got there. */
 const show = createShowPlan({ onChange: () => { renderDemo(); renderLoad(); } });
-// The example's lines, a space apart in the text (a screen reader and a copy keep them apart; the layout ignores it).
-for (const line of PLAN_EXAMPLE) $("planEg").append(" ", Object.assign(document.createElement("code"), { textContent: line }));
 
 /** The run order the rows were built for, so they are built again only for a new one. */
 let drawnRun = null;
@@ -496,7 +490,7 @@ function renderChatBtn() {
   switchOff(chatAgentBtn, agentOff);
   const { picksEnabled } = viewers.view();
   chatAiSw.setAttribute("aria-checked", String(picksEnabled));
-  chatAiSw.dataset.tip = picksEnabled ? "On: viewer questions and show context go to your connected agent. Press to stop AI picks." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
+  chatAiSw.dataset.tip = picksEnabled ? "On: viewer questions and show context go to your connected agent." : "Off: no viewer chat goes to AI. Turn on to share viewer questions and show context with your connected agent.";
   const aiOff = picksEnabled ? "" : chatMode === "agent" ? "Your agent already reads this chat. Disconnect it to use direct Restream chat." : agent.view().state !== "on" ? "Connect your agent first. Viewer questions work without AI." : !["on", "waiting", "reconnecting"].includes(viewers.view().phase) ? "Connect viewer chat first." : "";
   switchOff(chatAiSw, aiOff);
   const aiMark = chatAiSw.querySelector(".off-mark");
@@ -613,11 +607,11 @@ function chatRow(m, fresh) {
     use.hidden = m.s === "answered" || m.s === "skipped";
     answered.hidden = m.s === "skipped";
     skip.hidden = m.s === "answered";
-    label(use, null, m.s === "card" ? "On your card now. Press to take it off." : "Puts this question on your card.", m.s === "card" ? "On card" : "Use");
+    label(use, null, m.s === "card" ? "Remove from card" : "Use on card", m.s === "card" ? "On card" : "Use");
     use.setAttribute("aria-pressed", String(m.s === "card"));
-    label(answered, m.s === "answered" ? "ok" : null, m.s === "answered" ? "Press to reopen." : null, m.s === "answered" ? `Answered ✓ · ${m.doneAt}` : "Answered");
+    label(answered, m.s === "answered" ? "ok" : null, m.s === "answered" ? "Reopen" : null, m.s === "answered" ? `Answered ✓ · ${m.doneAt}` : "Answered");
     answered.setAttribute("aria-pressed", String(m.s === "answered"));
-    label(skip, m.s === "skipped" ? "quiet" : null, m.s === "skipped" ? "Press to reopen." : null, m.s === "skipped" ? "Skipped" : "Skip");
+    label(skip, m.s === "skipped" ? "quiet" : null, m.s === "skipped" ? "Reopen" : null, m.s === "skipped" ? "Skipped" : "Skip");
     skip.setAttribute("aria-pressed", String(m.s === "skipped"));
   }
   li.hidden = questionsOnly && !m.q;
@@ -753,7 +747,7 @@ function renderRun() {
   $("clockTime").textContent = clockText(view.clock);
   const delta = $("clockDelta");
   delta.hidden = !view.started;
-  let tip = "Show time. It starts when you press Start.";
+  let tip = "Show time";
   if (view.started) {
     const ahead = view.delta < 0;
     const words = view.delta === 0 ? "on plan" : `${ahead ? "ahead of" : "behind"} plan by ${clockText(Math.abs(view.delta))}`;
@@ -835,7 +829,7 @@ function renderMode() {
   $("thinkEnd").hidden = solo;
   $("nextFoot").hidden = solo;
   if (show.read) renderPlan();
-  else planBtn.dataset.tip = planButton({}, { solo }).tip; // nothing read yet: the first words, for this show type
+  else delete planBtn.dataset.tip;
   renderLoad();
   renderChat();
 }
@@ -1451,7 +1445,7 @@ function showMic(v) {
   if (v.mic) {
     micBtn.dataset.state = "ok";
     micTxt.textContent = "Microphone";
-    micBtn.dataset.tip = "Your microphone is on. Press to turn it off.";
+    micBtn.dataset.tip = "Your microphone is on.";
   } else if (v.micBusy) {
     micBtn.dataset.state = "busy";
   } else if (v.micError) {
@@ -1485,7 +1479,7 @@ function showSpeech(v) {
   } else if (model.phase === "ready") {
     speechBtn.dataset.state = "ok";
     speechTxt.textContent = "Speech ready";
-    speechBtn.dataset.tip = `Kept in this browser (${speechIdle.split("· ")[1]}): next time the model loads without downloading.`;
+    speechBtn.dataset.tip = `Kept in this browser (${speechIdle.split("· ")[1]})`;
   } else if (model.phase === "error") {
     speechBtn.dataset.state = "error";
     speechTxt.textContent = "Speech model failed · try again";
@@ -1580,7 +1574,6 @@ switchOff(speechBtn, browser.features.wasm.on ? "" : browser.features.wasm.reaso
 speechBtn.addEventListener("click", () => { if (pressed(speechBtn)) session.loadModel(); });
 choices(engineSeg, (engine) => session.pickEngine(engine));
 
-const SECOND_TIP = $("secondBtn").dataset.tip;
 /** The screen of the show's phase: the setup, the producer screen (with Setup, the clock, the listening sign and End &
  * report in the top bar) or the end report. While the show runs the top bar stays on the setup too (TOOLS-348), and the
  * setup's main button goes back to the producer screen. */
@@ -1593,8 +1586,8 @@ function renderPhase(now) {
   goBtn.textContent = phase.visiting() ? "Back to producer screen" : "Open producer screen";
   renderListening(session.view());
   $("report").hidden = now !== "ended";
+  if (!phase.running()) $("secondBtn").removeAttribute("data-tip");
   switchOff($("secondBtn"), phase.running() ? "The show runs on this computer." : "");
-  if (!phase.running()) $("secondBtn").dataset.tip = SECOND_TIP;
   if (now === "live") {
     renderRun();
     renderCard();
@@ -1605,7 +1598,7 @@ function renderPhase(now) {
 
 function renderManual(v) {
   const reason = phase.running() ? "The show is running: use Back to producer screen."
-    : !show.plan ? "Paste a plan or load the demo show first."
+    : !show.plan ? "No plan loaded."
     : v.micBusy || v.tabPhase === "busy" || v.listen.phase === "busy" ? "Finish the browser's sound permission choice first." : "";
   switchOff($("manualBtn"), reason);
   if (!reason) {
@@ -1613,7 +1606,7 @@ function renderManual(v) {
     if ($("manualBtn").getAttribute("aria-describedby") === "tip") tooltip.hide();
   }
 }
-switchOff($("manualBtn"), "Paste a plan or load the demo show first.");
+switchOff($("manualBtn"), "No plan loaded.");
 $("manualBtn").addEventListener("click", () => {
   if (phase.running() || !pressed($("manualBtn")) || !show.plan) return;
   if (!session.openManual()) return;
@@ -1831,7 +1824,6 @@ saveBtn.addEventListener("click", async () => {
 // The tablet screen (TOOLS-173). This page is either the computer that runs the show or its tablet, never both.
 const pairSocket = (protocols) => new WebSocket(`${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/api/pair`, protocols);
 const pairBtn = $("pairBtn");
-const PAIR_HOW = `On your tablet, open ${location.host} and press Use as second screen.`;
 
 // The computer: gives a code, sends what the producer screen shows, and presses its own buttons for a tap.
 const tabletSees = () => ({ phase: phase.running() ? "live" : ending.at ? "ended" : "setup", key: cardKey() });
@@ -1852,17 +1844,17 @@ const pairing = createPairLink({
   },
 });
 function renderPairing({ state, code }) {
-  const off = "Press to disconnect it.";
+  const off = "Disconnect tablet";
   const [look, tip, text] = {
     opening: ["busy", "", "Getting a code…"],
-    waiting: ["busy", `${PAIR_HOW} Press here to cancel.`, "Waiting for tablet…"],
+    waiting: ["busy", "Cancel pairing", "Waiting for tablet…"],
     on: ["ok", off, "Tablet connected ✓"],
-    away: ["busy", `It comes back by itself. ${off}`, "Tablet is away"],
+    away: ["busy", off, "Tablet is away"],
     lost: ["busy", off, "Reconnecting…"],
     failed: ["error", "Check your connection.", "No code · try again"],
     tries: ["error", "Wait a minute first.", "Too many tries · try again"],
-    ended: ["error", `The tablet disconnected, or nobody used the code in time. ${PAIR_HOW}`, "Pairing ended · pair again"],
-  }[state] ?? [null, PAIR_HOW, "Pair a tablet"];
+    ended: ["error", `The tablet disconnected, or nobody used the code in time.`, "Pairing ended · pair again"],
+  }[state] ?? [null, null, "Pair a tablet"];
   label(pairBtn, look, tip, ...(look === "busy" ? [dot("think"), text] : [text]));
   $("pairCode").hidden = state !== "waiting";
   $("pairCode").textContent = state === "waiting" ? showPairCode(code) : "";

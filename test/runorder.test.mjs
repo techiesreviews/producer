@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { createRunOrder, PLAN_EXAMPLE, planButton, readPlan, runPosition, showLine, clockText } from "../src/runorder.mjs";
+import { createRunOrder, planButton, readPlan, runPosition, showLine, clockText } from "../src/runorder.mjs";
 
 const MIN = 60_000;
 
@@ -114,8 +114,8 @@ test("a numbered line is a question; a part needs a space after its minutes", ()
   assert.deepEqual(readPlan("10Intro"), { ok: false, line: 1, text: "10Intro" });
 });
 
-test("the example under the paste box is a plan the page reads", () => {
-  const plan = readPlan(PLAN_EXAMPLE.join("\n"));
+test("a complete pasted plan is a plan the page reads", () => {
+  const plan = readPlan("Show: Sample\nGuest: Guest\n10 Intro\n20 Story\n1. Why?");
   assert.equal(plan.ok, true);
   assert.ok(plan.parts.length >= 2 && plan.questions.length >= 1 && plan.show && plan.guest);
 });
@@ -132,13 +132,13 @@ test("a line that is none of these is named by its number; a plan needs at least
 });
 
 test("the paste button says what was read, or what is wrong, on itself", () => {
-  assert.deepEqual(planButton(readPlan("")), { state: null, text: "Paste it myself", tip: "Paste your show name, guest, questions and run order." });
-  assert.deepEqual(planButton(readPlan("5 Intro\n1. Why?")), { state: "ok", text: "1 question · 1 part ✓", tip: "Click to change the plan." });
+  assert.deepEqual(planButton(readPlan("")), { state: null, text: "Paste it myself", tip: null });
+  assert.deepEqual(planButton(readPlan("5 Intro\n1. Why?")), { state: "ok", text: "1 question · 1 part ✓", tip: "Edit plan" });
   assert.equal(planButton(readPlan("5 A\n5 B\n1. a?\n2. b?")).text, "2 questions · 2 parts ✓");
   assert.equal(planButton(readPlan("5 A\n5 B")).text, "2 parts ✓", "no questions: only the parts");
   assert.equal(planButton(readPlan("5 A\n5 B\n1. a?\n2. b?"), { solo: true }).text, "2 points · 2 parts ✓", "a solo show's list is the host's points");
   assert.equal(planButton(readPlan("5 A\n1. a?"), { solo: true }).text, "1 point · 1 part ✓");
-  assert.equal(planButton(readPlan(""), { solo: true }).tip, "Paste your show name, points and run order.", "a solo show names no guest in the tip");
+  assert.equal(planButton(readPlan(""), { solo: true }).tip, null, "a solo show names no guest in the tip");
   const bad = planButton(readPlan("5 A\nhello there"));
   assert.deepEqual([bad.state, bad.text], ["error", "Line 2 not clear"]);
   assert.match(bad.tip, /^Line 2: "hello there"\. /);
