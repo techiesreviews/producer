@@ -481,7 +481,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   const key = page.locator('#agentSeg [data-v="key"]');
   assert.equal(await key.getAttribute("aria-disabled"), "true", `${name}: the API key is switched off`);
   assert.equal(await key.getAttribute("data-tip"), KEY_TIP, `${name}: and says when it comes`);
-  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: null, dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: off, Test hidden`);
+  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: "Opens your Prompter too.", dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: off, Test hidden`);
   // TOOLS-464: "Show questions on my Prompter too" is on by default, free to change, its state on itself.
   const sw = () => page.evaluate(() => {
     const b = document.getElementById("prompterSw");
@@ -522,7 +522,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   assert.equal(waiting.dot, "dot dot--think", `${name}: with the breathing dot`);
   // Without a clipboard (a browser that refuses the write), the message shows below, selected, and the tooltip says so.
   const boxShown = await page.locator("#agentMessage").isVisible();
-  assert.equal(waiting.tip, boxShown ? "Copy failed" : "Message copied", `${name}: the tooltip says what to do`);
+  assert.equal(waiting.tip, boxShown ? "Copy failed. Copy the message below." : "Message copied", `${name}: the tooltip says what to do`);
   await page.waitForFunction(() => __relay.sockets.length === 1);
   const socket = await page.evaluate(() => ({ url: __relay.sockets[0].url, protocols: __relay.sockets[0].protocols }));
   assert.equal(socket.url, `${base.replace("http", "ws")}/api/relay`, `${name}: the relay is this site's`);
@@ -600,7 +600,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
   await tab.waitForFunction(() => __heard.at(-1)?.type === "prompter:disconnect");
   assert.deepEqual(await sw(), { label: "Show questions on my Prompter too", checked: "true", locked: false, tip: SW_ON, dot: null }, `${name}: Disconnect tells the Prompter tab too, and frees the switch`);
   await tab.close();
-  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: null, dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: back to off`);
+  assert.deepEqual(await state(), { label: "Copy connect message", state: null, tip: "Opens your Prompter too.", dot: null, test: null, testTip: TEST_TIP, done: false }, `${name}: back to off`);
   const kept = await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length, cookie: document.cookie }));
   assert.deepEqual(kept, { local: 0, session: 0, cookie: "" }, `${name}: the token was never stored`);
   // Leaving or reloading the page revokes the token too (the page keeps none), and tells the Prompter tab.
@@ -663,6 +663,9 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   // With the Prompter switch on (the default), Connect with MCP says it opens the Prompter too (checkAgent covers that
   // flow); this card checks the ways themselves with it off.
   assert.equal(await page.locator("#mcpBtn").getAttribute("data-tip"), AGENT_WAYS.claude.mcp.both.idleTip, `${name}: with the Prompter switch on, the MCP tip says it opens the Prompter too`);
+  await pick("codex");
+  assert.equal((await view()).paste.tip, `${CODEX_TIP} Opens your Prompter too.`, `${name}: Codex keeps both warnings`);
+  await pick("claude");
   await prompterOff(page);
   assert.equal(await page.locator("#prompterSw").getAttribute("data-tip"), "Off: your agent shows its questions here only.", `${name}: the switch, off, says so on itself`);
 
@@ -804,7 +807,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
     const boxShown = await page.locator("#agentMessage").isVisible();
     if (clipboard) assert.equal(boxShown, false, `${name}: ${agent.name}: the line shows below only when the browser gave no clipboard`);
     let v = await view();
-    assert.deepEqual(v.mcp, { label, state: "busy", tip: boxShown ? "Copy failed" : "Line copied", off: false, shown: true }, `${name}: ${agent.name}: waiting`);
+    assert.deepEqual(v.mcp, { label, state: "busy", tip: boxShown ? "Copy failed. Copy the line below." : "Line copied", off: false, shown: true }, `${name}: ${agent.name}: waiting`);
     assert.equal(await page.locator("#mcpBtn .dot").evaluate((el) => el.className), "dot dot--think", `${name}: ${agent.name}: with the breathing dot`);
     // While the page only waits nothing is locked: the other way and the other agents stay open (a wait can be given up).
     assert.equal(v.paste.shown && v.paste.state === null, true, `${name}: ${agent.name}: the message way stays open while this one waits`);
@@ -1327,7 +1330,7 @@ export async function run({ browser, playwright, base, out }) {
     await page.waitForFunction(() => !document.getElementById("agentMessage").hidden);
     const byHand = await page.evaluate(() => ({ text: document.getElementById("agentMessage").value, tip: document.getElementById("connectBtn").dataset.tip }));
     assert.ok(byHand.text.includes("T='") && !byHand.text.includes(PROMPTER), "a refused copy without the Prompter: the producer's message shows to copy by hand");
-    assert.equal(byHand.tip, "Copy failed", "a refused copy: the button says to copy the message below");
+    assert.equal(byHand.tip, "Copy failed. Copy the message below.", "a refused copy: the button says to copy the message below");
     await page.unroute(`${PROMPTER}/api/agent-token`);
     const pagesRetry = context.pages().length;
     await page.locator("#connectBtn").click();
@@ -1459,7 +1462,7 @@ export async function run({ browser, playwright, base, out }) {
     });
     assert.ok(box.focused && box.start === 0 && box.end === box.length, "no clipboard: the message shows, focused and selected");
     assert.ok(box.value.includes(`T='${box.protocols[1].slice(2)}'; U='${base}/mcp'`) && box.value.includes("while o=$(curl"), "it holds this page's token, address and loop");
-    assert.equal(box.tip, "Copy failed", "the tooltip says so");
+    assert.equal(box.tip, "Copy failed. Copy the message below.", "the tooltip says so");
     const shot = join(out, "page-desktop-light-agent-no-clipboard.png");
     const r = await page.locator("#sAgent").boundingBox();
     await page.screenshot({ path: shot, clip: { x: 0, y: Math.max(0, r.y - 8), width: 1366, height: r.height + 24 } });

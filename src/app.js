@@ -168,11 +168,15 @@ function renderAgent({ state, failed, test, passed }) {
     if (mine && both) label(button, "ok", kind === "mcp" ? mcp.both.onTip : "Disconnect both.", dot("ok"), "Connected: Producer + Prompter");
     else if (mine && state === "on") label(button, "ok", `${kind === "mcp" ? mcp.onTip : "Disconnect."}${alsoPrompter}`, dot("ok"), `${name} connected`);
     else if (mine && state === "waiting") {
-      const tip = copyFailed ? "Copy failed" : kind === "mcp" ? "Line copied" : "Message copied";
+      const tip = copyFailed
+        ? (kind === "mcp" ? "Copy failed. Copy the line below." : "Copy failed. Copy the message below.")
+        : (kind === "mcp" ? "Line copied" : "Message copied");
       label(button, "busy", tip, dot("think"), `Waiting for ${name}…`);
     } else if (mine) label(button, null, `${name} is connected in another tab.`, "Use this tab");
-    else if (kind === "paste") label(button, null, pasteNote, failure("paste") ?? "Copy connect message");
-    else if (mcp) label(button, null, withPrompter ? mcp.both.idleTip : mcp.idleTip, failure("mcp") ?? "Connect with MCP");
+    else if (kind === "paste") {
+      const tip = withPrompter ? [pasteNote, "Opens your Prompter too."].filter(Boolean).join(" ") : pasteNote;
+      label(button, null, tip, failure("paste") ?? "Copy connect message");
+    } else if (mcp) label(button, null, withPrompter ? mcp.both.idleTip : mcp.idleTip, failure("mcp") ?? "Connect with MCP");
     else {
       label(button, null, NO_MCP_TIP, offMark(), " Connect with MCP");
       button.setAttribute("aria-disabled", "true");

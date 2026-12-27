@@ -36,18 +36,20 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await page.evaluate(() => navigator.clipboard.writeText(''));
     await page.locator('#modeSeg [data-v="guest"]').click();
     const connection = page.locator(colorScheme === 'dark' ? '#mcpBtn' : '#connectBtn');
-    // Only MCP warns about settings before the connection starts.
     await page.keyboard.press('Tab'); await connection.focus();
-    if (colorScheme === "dark") await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
+    assert.equal(await connection.getAttribute('aria-describedby'), 'tip');
     await page.keyboard.press('Enter');
-    if (colorScheme === "dark") await page.waitForFunction(() => document.querySelector('#connectBtn[aria-describedby="tip"], #mcpBtn[aria-describedby="tip"]'));
-    else await page.waitForFunction(() => document.getElementById("connectBtn").dataset.tip === "Message copied");
+    if (colorScheme === 'light') {
+      await connection.hover();
+      await page.waitForFunction(() => document.querySelector('#tip[data-on]')?.textContent === 'Message copied');
+    } else await page.locator('#mcpBtn[aria-describedby="tip"]').waitFor();
     for (let i = 0; i < 50 && !failedRequest; i++) await page.waitForTimeout(10); // Intentional bounded poll of the Node-side intercepted-request latch; no page locator observes it.
     assert.ok(failedRequest);
     fail = false;
     await failedRequest.fulfill({ status: 503, headers: { 'access-control-allow-origin': base }, body: 'Synthetic unavailable' });
     const retry = page.locator('#prompterSw');
     await page.waitForFunction(() => document.getElementById('prompterSw').textContent === 'Retry my Prompter');
+    assert.equal(await page.locator('#tip').getAttribute('data-on'), null, 'Retry clears the connection tooltip');
     assert.equal(await retry.getAttribute('data-tip'), 'Your Prompter could not be reached. Your questions show here only.');
     assert.equal(await page.locator('#prompterSay').textContent(), 'Your Prompter could not be reached. Your questions show here only.');
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).length > 0);
