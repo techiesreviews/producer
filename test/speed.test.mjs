@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { pageSockets, relayWith } from "./fakes.mjs";
+import { pageSockets, realPageTimers, relayWith } from "./fakes.mjs";
 import { checkToken, newToken } from "../src/token.mjs";
 import { createAgentLink } from "../src/agent-link.mjs";
 import { createCues } from "../src/cues.mjs";
@@ -18,7 +18,7 @@ import { AGENT_LOOP, agentBody } from "../src/agent-message.mjs";
 const { default: worker } = await import("../src/worker.mjs");
 
 const CUES = 10;
-const AGENT_DELAY_MS = 400; // the stand-in agent's "thinking"
+const AGENT_DELAY_MS = 10; // the stand-in agent's "thinking"
 const PAGE_BUDGET_MS = 300;
 // TOOLS-154 (fleet inbox, 2026-11-09): seconds from a cue handed over to the answer posted, fast ways, middle / slowest.
 const AGENT_FAST = { middle: 2.5, slowest: 5.9 };
@@ -47,7 +47,7 @@ async function setup() {
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${server.address().port}`;
   const net = pageSockets(kit, (t) => checkToken(t, now.t));
-  const link = createAgentLink({ net: { token: () => Promise.resolve(Response.json(newToken(now.t))), socket: net.socket } });
+  const link = createAgentLink({ timers: realPageTimers, net: { token: () => Promise.resolve(Response.json(newToken(now.t))), socket: net.socket } });
   const kept = [];
   link.onSuggestions((s) => kept.push({ ...s, at: performance.now() }));
   // The real rules, with the spacing taken out so ten cues fit in a few seconds (the rules have their own checks).

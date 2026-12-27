@@ -175,6 +175,13 @@ export function pageSockets(kit, checkToken) {
   return { sockets, socket: (protocols) => new PageSocket(protocols), get calls() { return calls; } };
 }
 
+// Keep real time while the local HTTP server is open. The page's fallback socket
+// closes after Disconnect must not keep the test process alive for five seconds.
+export const realPageTimers = {
+  setTimeout: (fn, ms) => setTimeout(fn, ms).unref(),
+  clearTimeout, setInterval, clearInterval,
+};
+
 /** Timers for the page under test: nothing runs until tick(ms) moves the clock `now` ({ t }) forward. */
 export function fakeTimers(now) {
   let next = 1;

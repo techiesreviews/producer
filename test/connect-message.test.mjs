@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { pageSockets, relayWith } from "./fakes.mjs";
+import { pageSockets, realPageTimers, relayWith } from "./fakes.mjs";
 import { checkToken, TOKEN_RE } from "../src/token.mjs";
 import { AGENT_LOOP, agentBody, connectMessage } from "../src/agent-message.mjs";
 import { createAgentLink } from "../src/agent-link.mjs";
@@ -211,7 +211,7 @@ test("the block, run as written in bash, connects the page; the Test is answered
   const kit = relayWith(now);
   const s = await serve(kit.relay);
   const net = pageSockets(kit, checkToken);
-  const link = createAgentLink({ net: { token: () => fetch(`${s.url}/api/agent-token`, { method: "POST" }), socket: net.socket } });
+  const link = createAgentLink({ timers: realPageTimers, net: { token: () => fetch(`${s.url}/api/agent-token`, { method: "POST" }), socket: net.socket } });
   try {
     const { token } = await link.connect();
     assert.match(token, TOKEN_RE);
@@ -227,7 +227,7 @@ test("the block, run as written in bash, connects the page; the Test is answered
 
     // Run 2 waits; the host presses Test; the loop prints the cue with host and guest labels.
     const waiting = runBlock(code, "wait_for_cue", { seq: 0 });
-    await new Promise((r) => setTimeout(r, 300));
+    await until(() => kit.relay.pending.size === 1, "the loop is waiting for its cue");
     link.test();
     const cue = await waiting;
     assert.equal(cue.code, 0, cue.stderr);

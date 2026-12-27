@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { fakeTimers, settle } from './fakes.mjs';
 import { createPrompterLink, PROMPTER_MESSAGES, PROMPTER_ORIGIN } from '../src/prompter-link.mjs';
 const TOKEN = ['tp1', Date.now().toString(36), 'x'.repeat(43)].join('-');
 async function rig(project, options = {}) {
@@ -96,23 +97,39 @@ test('only explicit no-tab retries; queued clear and latest replacement retain o
 });
 test('a confirmed no-tab gets a bounded retry; unknown outcomes never retry', async () => {
   for (const safe of [true, false]) {
+    const clock = { t: 0 };
+    const timers = fakeTimers(clock);
     let calls = 0;
     const { link } = await rig(async () => {
       calls++;
       if (calls === 1) return safe ? { ok: false, retry: 'no-tab' } : { ok: false };
       return { ok: true, used: [], skipped: [] };
-    });
-    await link.project({ text: 'Fresh cue after socket opens' });
-    assert.equal(calls, safe ? 2 : 1);
+    }, { now: () => clock.t, timers });
+    const sending = link.project({ text: 'Fresh cue after socket opens' });
+    await settle();
+    await timers.tick(1499);
+    assert.equal(calls, 1, 'no early retry');
+    await timers.tick(1);
+    await sending;
+    assert.equal(calls, safe ? 2 : 1, 'only confirmed non-delivery retries after 1.5 s');
     assert.equal(link.view().state, safe ? 'on' : 'failed');
     link.disconnect();
   }
 });
 test('persistent no-tab stops within a small retry budget', async () => {
-  let calls = 0;
-  const { link } = await rig(async () => { calls++; return { ok: false, retry: 'no-tab' }; });
-  await link.project({ text: 'No socket ever opens' });
-  assert.ok(calls > 1 && calls <= 12, `bounded no-tab attempts: ${calls}`);
+  const clock = { t: 0 };
+  const timers = fakeTimers(clock);
+  const attempts = [];
+  const { link } = await rig(async () => {
+    attempts.push(clock.t);
+    return { ok: false, retry: 'no-tab' };
+  }, { now: () => clock.t, timers });
+  const sending = link.project({ text: 'No socket ever opens' });
+  await settle();
+  await timers.tick(11 * 1500);
+  assert.deepEqual(attempts, Array.from({ length: 12 }, (_, i) => i * 1500));
+  assert.equal(timers.pending(), 0, 'no retry or tab watch left');
+  await sending;
   assert.equal(link.view().state, 'failed');
 });
 
