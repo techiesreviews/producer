@@ -178,9 +178,18 @@ test("check: the command line stops with usage and exit 2 for a missing or odd a
 
 test("check: a valid address whose checks fail exits 1 (not 0, not 2)", () => {
   const script = resolve(import.meta.dirname, "../scripts/qa-tunnel-check.mjs");
-  const run = spawnSync(process.execPath, [script, "https://qa-tunnel-test.invalid", "--wait", "2"], { encoding: "utf8", timeout: 20000 });
+  // Run the real CLI with a failed page and a local clock. Never ask a public DNS server.
+  const offline = `
+    import { Resolver } from "node:dns/promises";
+    Resolver.prototype.resolve4 = async () => ["192.0.2.1"];
+    globalThis.fetch = async () => new Response(null, { status: 503 });
+    let time = 0;
+    Date.now = () => time;
+    globalThis.setTimeout = (fn, ms) => { time += ms; queueMicrotask(fn); };
+  `;
+  const run = spawnSync(process.execPath, ["--import", "data:text/javascript," + encodeURIComponent(offline), script, "https://qa-tunnel-test.invalid", "--wait", "2"], { encoding: "utf8", timeout: 20000 });
   assert.equal(run.status, 1, run.stderr);
-  assert.match(run.stdout, /FAIL page/);
+  assert.match(run.stdout, /FAIL page: answered 503/);
 });
 
 test("check: Node's real WebSocket sends the relay protocols and the page's Origin in the handshake", async () => {

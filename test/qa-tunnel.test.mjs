@@ -59,36 +59,39 @@ setInterval(() => {}, 1000);
 `);
   const checkBin = script("check", `#!/usr/bin/env bash\necho "check called with $1" > ${JSON.stringify(join(fake, "check.txt"))}\n${check.replaceAll("__FAKE__", fake)}\n`);
   const env = { ...process.env, TMPDIR: tmp, QA_TUNNEL_WRANGLER: wranglerBin, QA_TUNNEL_CLOUDFLARED: cloudflaredBin, QA_TUNNEL_CHECK: checkBin, CLOUDFLARE_API_TOKEN: "not-for-wrangler", CLOUDFLARE_ACCOUNT_ID: "not-for-wrangler", TUNNEL_TOKEN: "not-for-cloudflared", TUNNEL_TOKEN_FILE: "/not/for/cloudflared", HOME: join(dir, "home") };
+  const children = new Set();
   const info = (name) => JSON.parse(readFileSync(join(fake, name), "utf8"));
   return {
     dir, repo, tmp, fake, env, info,
     has: (name) => existsSync(join(fake, name)),
     /** Run the script to its end; resolves { code, out }. */
     run(args = [], { timeout = 30000 } = {}) {
-      return never(new Promise((done) => {
-        const child = spawn("bash", [join(repo, "scripts/qa-tunnel.sh"), ...args], { cwd: repo, env });
-        let out = "";
-        child.stdout.on("data", (d) => (out += d));
-        child.stderr.on("data", (d) => (out += d));
-        child.on("close", (code) => done({ code, out }));
-      }), timeout);
+      const run = this.start(args);
+      return never(run.closed.then((code) => ({ code, out: run.out })), timeout);
     },
     /** Start it and hand back the child, its output so far and a way to wait for a line. */
     start(args = []) {
       const child = spawn("bash", [join(repo, "scripts/qa-tunnel.sh"), ...args], { cwd: repo, env });
+      children.add(child);
+      child.once("close", () => children.delete(child));
       const state = { child, out: "", closed: new Promise((done) => child.on("close", (code) => done(code))) };
       const waiters = [];
       const feed = (d) => { state.out += d; waiters.splice(0).forEach((w) => w()); };
       child.stdout.on("data", feed);
       child.stderr.on("data", feed);
-      state.until = (re, ms = 20000) => never(new Promise((done) => { const look = () => (re.test(state.out) ? done() : waiters.push(look)); look(); }), ms);
+      state.until = (re, ms = 20000) => never(Promise.race([
+        new Promise((done) => { const look = () => (re.test(state.out) ? done() : waiters.push(look)); look(); }),
+        state.closed.then(() => assert.match(state.out, re)),
+      ]), ms);
       return state;
     },
-    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+    cleanup() {
+      for (const child of children) child.kill("SIGTERM");
+      rmSync(dir, { recursive: true, force: true });
+    },
   };
 }
 
-const settle = () => new Promise((done) => setTimeout(done, 200));
 function assertStopped(w) {
   for (const name of ["wrangler.json", "cloudflared.json"]) if (w.has(name)) assert.equal(alive(w.info(name).pid), false, `${name} process still alive`);
   assert.deepEqual(readdirSync(w.tmp), [], "the temporary folder is gone");
@@ -191,7 +194,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       const result = await w.run(["qa-only-tag", "--hours", "0.0003"]);
       assert.equal(result.code, 0, result.out);
       assert.match(result.out, new RegExp(`Serving qa-only-tag \\(${sha.slice(0, 7)}\\)`));
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -251,7 +253,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       }), 30000);
       assert.equal(result.code, 0, result.out);
       assert.match(result.out, /^Link for the test: /m);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -284,6 +285,7 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
     try {
       const result = await w.run(["--hours", "0.0003"]);
       assert.equal(result.code, 0, result.out);
+      assert.match(result.out, /Time limit reached/);
       const links = result.out.split("\n").filter((line) => line.includes(URL_LINE));
       assert.equal(links.filter((line) => /^Link for the test: /.test(line)).length, 1, "one clear link line");
       assert.match(result.out, /Anyone with this link can open the page/);
@@ -306,12 +308,11 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       assert.deepEqual(cf.args.slice(0, 1), ["tunnel"]);
       assert.equal(cf.args[cf.args.indexOf("--url") + 1], `http://127.0.0.1:${port}`);
       assert.ok(!cf.args.includes("run") && !cf.args.includes("--token"));
-    assert.equal(cf.tunnelToken, null, "a named-tunnel token in the shell never reaches cloudflared (it would not be a quick tunnel)");
-    assert.equal(cf.token, null, "no Cloudflare API token reaches cloudflared");
-    assert.equal(cf.tunnelTokenFile, null);
-    assert.equal(cf.account, null);
+      assert.equal(cf.tunnelToken, null, "a named-tunnel token in the shell never reaches cloudflared (it would not be a quick tunnel)");
+      assert.equal(cf.token, null, "no Cloudflare API token reaches cloudflared");
+      assert.equal(cf.tunnelTokenFile, null);
+      assert.equal(cf.account, null);
       assert.match(readFileSync(join(w.fake, "check.txt"), "utf8"), new RegExp(URL_LINE));
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -322,9 +323,8 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       const result = await w.run(["--here", "--hours", "0.0003"]);
       assert.equal(result.code, 0, result.out);
       assert.equal(w.info("wrangler.json").cwd, w.repo);
-    assert.match(result.out, /your checkout was left as it was/i);
-    assert.doesNotMatch(result.out, /temporary copy/);
-      await settle();
+      assert.match(result.out, /your checkout was left as it was/i);
+      assert.doesNotMatch(result.out, /temporary copy/);
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -340,7 +340,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       const result = await w.run(["topic", "--hours", "0.0003"]);
       assert.equal(result.code, 0, result.out);
       assert.match(result.out, new RegExp(sha.slice(0, 7)), "the link block names the commit it serves");
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -368,9 +367,8 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       // The default is the latest origin/dev the same way.
       const dev = await w.run(["--hours", "0.0003"]);
       assert.equal(dev.code, 0, dev.out);
-    assert.match(dev.out, /Serving origin\/dev \(/);
-    await settle();
-    assertStopped(w);
+      assert.match(dev.out, /Serving origin\/dev \(/);
+      assertStopped(w);
     } finally { w.cleanup(); }
   });
 
@@ -423,18 +421,14 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
   });
 
   test("qa-tunnel: if the tunnel dies while the link is up, it says the link no longer works and cleans up", async () => {
-    const dies = `#!/usr/bin/env node
-  console.error("INF |  ${URL_LINE}  |");
-  console.error("INF Registered tunnel connection connIndex=0");
-  setTimeout(() => process.exit(1), 1500);
-  `;
-    const w = world({ cloudflared: dies });
+    const w = world();
     try {
-      const result = await w.run(["--hours", "0.05"]);
-      assert.equal(result.code, 1);
+      const result = w.start(["--hours", "0.05"]);
+      await result.until(/^Link for the test: /m);
+      process.kill(w.info("cloudflared.json").pid, "SIGTERM");
+      assert.equal(await never(result.closed, 10000), 1);
       assert.match(result.out, /^Link for the test: /m);
       assert.match(result.out, /the tunnel stopped; the link no longer works/);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -443,15 +437,17 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
     const dies = `#!/usr/bin/env node
   const args = process.argv.slice(2);
   require("node:http").createServer((req, res) => res.end("fake page")).listen(Number(args[args.indexOf("--port") + 1]), "127.0.0.1");
-  setTimeout(() => { console.error("wrangler: workerd crashed"); process.exit(1); }, 2000);
+  require("node:fs").writeFileSync("__FAKE__/wrangler.json", JSON.stringify({ pid: process.pid }));
+  process.on("SIGTERM", () => { console.error("wrangler: workerd crashed"); process.exit(1); });
   `;
     const w = world({ wrangler: dies });
     try {
-      const result = await w.run(["--hours", "0.05"]);
-      assert.equal(result.code, 1);
+      const result = w.start(["--hours", "0.05"]);
+      await result.until(/^Link for the test: /m);
+      process.kill(w.info("wrangler.json").pid, "SIGTERM");
+      assert.equal(await never(result.closed, 10000), 1);
       assert.match(result.out, /workerd crashed/);
       assert.match(result.out, /the local Worker stopped; the link no longer works/);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -481,7 +477,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
         assert.equal(code, 0, `exit ${code}: ${out}`);
         assert.doesNotMatch(out, /self-check failed|stopped before/);
         assert.match(out, /Stopped/);
-        await settle();
         assertStopped(w);
       } finally {
         try { process.kill(-child.pid, "SIGKILL"); } catch { /* it has ended */ }
@@ -500,7 +495,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       const code = await never(run.closed, 20000);
       assert.ok(code === 0 || code === 130, `exit ${code}`);
       assert.match(run.out, /stopped/i);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -512,7 +506,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       assert.equal(result.code, 1);
       assert.doesNotMatch(result.out, /^Link for the test: /m);
       assert.match(result.out, /relay failed/);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
@@ -539,7 +532,6 @@ describe("qa-tunnel.sh", { concurrency: 8 }, () => {
       assert.equal(result.code, 1);
       assert.match(result.out, /cloudflared/i);
       assert.doesNotMatch(result.out, /^Link for the test: /m);
-      await settle();
       assertStopped(w);
     } finally { w.cleanup(); }
   });
