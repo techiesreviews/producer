@@ -259,3 +259,13 @@ for (const status of ['used', 'dismissed']) test(`R10-16: ${status} tap uses exa
   assert.equal(c.accept(response(cue({ kind: 'missed', idea: 'restore-again', text: 'Name the restore owner.', matches: [2] }))), false);
   assert.equal(c.tap('Who owns the restore?', status), false, 'a consumed identity cannot be used twice');
 });
+
+test('the listening flag follows starts and stops between agent requests', () => {
+  const coaching = createCoaching();
+  assert.equal(coaching.listening(), false);
+  for (const listening of [true, false, true]) {
+    coaching.state({ listening, connected: true, part: 1, secondsLeft: 90 });
+    assert.equal(coaching.listening(), listening);
+    assert.equal(coaching.context().listening, listening);
+  }
+});

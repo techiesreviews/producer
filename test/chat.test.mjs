@@ -432,3 +432,33 @@ test("R2-10: leaving a demo discards only simulated rows and preserves genuine c
   chat.discardSimulated(); chat.disconnect();
   assert.deepEqual(chat.view().messages, saved);
 });
+
+test("the card id follows Use, replacement, dismissal and chat removal", () => {
+  const chat = createChat();
+  chat.directState("on");
+  for (const text of ["First?", "Second?"]) chat.directMessage({ author: "Demo", text }, "", { simulated: true });
+  const [first, second] = chat.view().messages;
+  const check = (id) => {
+    assert.equal(chat.cardId(), id);
+    assert.equal(chat.view().card?.id ?? null, id);
+  };
+  check(null);
+  chat.mark(first.id, "card");
+  check(first.id);
+  chat.mark(second.id, "card");
+  check(second.id);
+  for (const action of ["card", "answered", "skipped"]) {
+    chat.mark(second.id, action);
+    check(null);
+    chat.mark(second.id, "card");
+  }
+  chat.disconnect();
+  check(second.id);
+  chat.discardSimulated();
+  check(null);
+  chat.directState("on");
+  chat.directMessage({ author: "Demo", text: "Another?" });
+  chat.mark(chat.view().messages[0].id, "card");
+  chat.disconnect({ clear: true });
+  check(null);
+});

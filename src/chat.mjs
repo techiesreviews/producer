@@ -252,6 +252,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       return true;
     },
 
+    cardId() { return card; },
     view() {
       const onCard = card !== null ? find(card) : null;
       // The agent's newest pick that is still open (not on the card, answered or skipped).

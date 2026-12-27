@@ -573,9 +573,9 @@ function chatFromAgent(args) {
 
 /** A question's buttons (and the card's): Use, Answered or Skip, each again to undo. */
 function markViewer(id, what) {
-  const previous = viewers.view().card;
+  const previous = viewers.cardId();
   if (!viewers.mark(id, what, chatTime())) return;
-  if (solo && (what === 'card' || previous?.id === id)) coaching.clear();
+  if (solo && (what === 'card' || previous === id)) coaching.clear();
   renderChat();
   renderCard();
 }
@@ -864,7 +864,7 @@ function cueContext() {
 function syncCoaching(sound = session.view()) {
   const run = show.run?.view(Date.now());
   const part = run?.rows.findIndex(r => r.state === 'now') ?? -1;
-  const before = coaching.context().listening;
+  const before = coaching.listening();
   const changed = coaching.state({ listening: sound.listening && !ending.at, connected: agent.view().state === 'on', manual: questions.view().main?.from === 'picked', part: part < 0 ? null : part + 1, secondsLeft: part < 0 ? 0 : run.rows[part].left });
   // Stop revokes delivery; the existing Retry control offers a fresh link without opening a tab on Listen.
   if (solo && before && !sound.listening) prompter.disconnect({ retry: prompterOn && !ending.at });
@@ -1032,7 +1032,7 @@ function renderFind() {
   altsBox.hidden = searching;
   // The question on the card (none while a viewer question holds it), and what the host already asked or skipped.
   const { main } = questions.view();
-  found.card = viewers.view().card || (solo && main?.from !== "picked") ? null : main?.n ?? null;
+  found.card = viewers.cardId() !== null || (solo && main?.from !== "picked") ? null : main?.n ?? null;
   // The card's own question is a match like any other until it is the host's pick (then it is locked there already).
   found.locked = found.card !== null && main.from === "picked";
   found.first = result.groups.flatMap((g) => g.items).find((n) => !(found.locked && n === found.card)) ?? null;
@@ -1152,9 +1152,9 @@ function renderRelevant(matches) {
 
 /** A match goes on the card: a viewer question on it goes back to the chat's list, the plan's question to swap back. */
 function pickFound(n) {
-  const viewer = viewers.view().card;
-  if (viewer) markViewer(viewer.id, "card");
-  if (questions.pick(n) || viewer) { if (solo) coaching.clear(); renderCard(); }
+  const viewerId = viewers.cardId();
+  if (viewerId !== null) markViewer(viewerId, "card");
+  if (questions.pick(n) || viewerId !== null) { if (solo) coaching.clear(); renderCard(); }
 }
 
 function clearFind() {
@@ -1228,16 +1228,16 @@ const pressable = (button) => button.getAttribute("aria-disabled") !== "true" &&
 // Said (Asked) and Skip move the plan on, or mark the viewer question on the card.
 function cardPress(kind) {
   clearFind(); // the pick is done: the search clears
-  const viewer = viewers.view().card;
-  if (viewer) markViewer(viewer.id, kind === "asked" ? "answered" : "skipped");
+  const viewerId = viewers.cardId();
+  if (viewerId !== null) markViewer(viewerId, kind === "asked" ? "answered" : "skipped");
   else if (solo && questions.view().main?.from !== 'picked') coaching.dismiss(kind === 'asked' ? 'used' : 'dismissed');
   else if (kind === "asked") questions.asked();
   else questions.skip();
   renderCard();
 }
 function cardKey() {
-  const viewer = viewers.view().card;
-  if (viewer) return `viewer:${viewer.id}`;
+  const viewerId = viewers.cardId();
+  if (viewerId !== null) return `viewer:${viewerId}`;
   const reference = questions.view().main;
   const main = solo && reference?.from !== 'picked' ? coaching.view() : reference;
   return main ? `question:${main.n ?? ""}:${main.text}` : null;
