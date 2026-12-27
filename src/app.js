@@ -1392,6 +1392,7 @@ const session = createListening({
   onChange: renderListening,
   onLevel: (source, fill) => (source === "host" ? hostMeter : guestMeter).set(fill),
   onText: hear,
+  onTalking: (source) => cues.talking(source),
   onPause: paused,
   onFail: engineFailed,
 });

@@ -82,7 +82,7 @@ function setup({ tabSound = { on: true }, webSpeech = { on: true, company: "Goog
     service.hooks = hooks;
     return { start: (track) => service.log.push(["start", track]), stop: () => service.log.push(["stop"]) };
   };
-  const out = { changes: 0, levels: [], texts: [], pauses: [], fails: [] };
+  const out = { changes: 0, levels: [], talking: [], texts: [], pauses: [], fails: [] };
   const picked = { stream };
   const session = createListening({
     media,
@@ -93,6 +93,7 @@ function setup({ tabSound = { on: true }, webSpeech = { on: true, company: "Goog
     stream: () => picked.stream,
     onChange: () => { out.changes++; },
     onLevel: (source, fill) => out.levels.push([source, fill]),
+    onTalking: (source) => out.talking.push(source),
     onText: (piece) => out.texts.push(piece),
     onPause: (source, at) => out.pauses.push([source, at]),
     onFail: (engine, reason) => { out.fails.push([engine, reason]); out.atFail = session.view(); },
@@ -706,4 +707,26 @@ test('manual opening releases prepared sound and refuses while a permission answ
   assert.equal(t.session.view().listening, false);
   assert.equal(t.session.view().guest, 'yes');
   assert.ok(t.taps.every(tap => tap.closed));
+});
+
+test("the local worker follows the current show type across setup changes and Listen", async () => {
+  const t = setup();
+  const worker = await readySetup(t);
+  t.session.open();
+  const mic = () => t.taps.at(-1).onChunk(chunk(0.1), 16000);
+  t.taps[0].onChunk(chunk(0.1), 16000);
+  t.taps[1].onChunk(chunk(0.1), 16000);
+  for (const answer of ["solo", null, "no", "yes", "solo"]) {
+    t.session.answerGuest(answer);
+    t.taps[0].onChunk(chunk(0.1), 16000);
+  }
+  t.session.stop();
+  const listen = t.session.pressListen();
+  t.asks.mic.at(-1).give();
+  await listen;
+  mic();
+  assert.deepEqual(worker.sent("audio").map(m => m.solo), [false, false, true, false, false, false, true, true]);
+  worker.emit({ type: "talking", source: "host" });
+  assert.deepEqual(t.out.talking, ["host"]);
+  assert.deepEqual(t.out.texts, []);
 });

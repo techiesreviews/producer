@@ -26,7 +26,7 @@ const TAB_ASK = {
 };
 
 /**
- * createListening({ media, openTap, newWorker, Recognition, createService, features, stream, onChange, onLevel, onText,
+ * createListening({ media, openTap, newWorker, Recognition, createService, features, stream, onChange, onLevel, onText, onTalking,
  * onPause, onFail })
  * - media: the browser's mediaDevices (getUserMedia, getDisplayMedia); openTap(getStream, onChunk) of src/audio-tap.mjs;
  *   newWorker() starts the speech model's worker; Recognition is the browser's SpeechRecognition class, which
@@ -40,7 +40,7 @@ const TAB_ASK = {
  * pickEngine(engine), open() (Open producer screen), pressListen() (Stop or Listen), stop() (the microphone off, and
  * listening with it), end() (End & report). view() is the state to draw; tabView() is the tab button's words.
  */
-export function createListening({ media, openTap, newWorker, Recognition, createService = createBrowserSpeech, features, stream = () => "", onChange = () => {}, onLevel = () => {}, onText = () => {}, onPause = () => {}, onFail = () => {} }) {
+export function createListening({ media, openTap, newWorker, Recognition, createService = createBrowserSpeech, features, stream = () => "", onChange = () => {}, onLevel = () => {}, onText = () => {}, onTalking = () => {}, onPause = () => {}, onFail = () => {} }) {
   // engine: "local" is the speech model on this computer, "browser" the browser's own speech service (opt-in; its
   // sound goes to the browser maker's service). With the service only the host's microphone is heard: the guest's tab
   // is never sent to it, because the guest agreed to being turned into text on this computer.
@@ -103,7 +103,7 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   /** One chunk of a source's sound: its meter moves, and while the model listens the worker gets it. */
   function heard(source, samples, rate) {
     onLevel(source, meterFill(loudness(samples)));
-    if (s.listening && s.engine === "local" && worker) worker.postMessage({ type: "audio", source, samples, rate }, [samples.buffer]);
+    if (s.listening && s.engine === "local" && worker) worker.postMessage({ type: "audio", source, samples, rate, solo: s.guest === "solo" }, [samples.buffer]);
   }
 
   async function micOn(press) {
@@ -258,6 +258,8 @@ export function createListening({ media, openTap, newWorker, Recognition, create
       });
     } else if (data.type === "text") {
       onText(data);
+    } else if (data.type === "talking") {
+      onTalking(data.source);
     } else if (data.type === "pause") {
       onPause(data.source, data.at);
     }
