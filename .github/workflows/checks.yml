@@ -28,7 +28,7 @@ jobs:
   unit:
     needs: suite
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
       - name: Require every step to pass
         env:
