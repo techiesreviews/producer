@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { lastServer, PROTOCOL, relayWith, settle, T0 } from "./fakes.mjs";
+import { lastServer, PROTOCOL, relayWith, T0 } from "./fakes.mjs";
 import { McpLimiter } from "../src/limiter.mjs";
 import { TOKEN_MAX_AGE_MS } from "../src/protocol.mjs";
 import { FUTURE_SLACK_MS, newToken, relayName, TOKEN_RE } from "../src/token.mjs";
@@ -203,9 +203,12 @@ test("an end-to-end call: agent, Worker, relay object and fake page, with only t
   assert.equal(opened.status, 101);
   const ws = lastServer();
   assert.deepEqual(ws.sent[0], { type: "ready", createdAt: born });
+  // The token lookup runs on a worker thread. Observe the actual delivery.
+  const delivered = Promise.withResolvers();
+  const send = ws.send.bind(ws);
+  ws.send = (text) => { send(text); delivered.resolve(); };
   const asked = worker.fetch(new Request(`${SITE}/mcp`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "get_context", arguments: {} } }) }), e);
-  // The Worker hashes the token (real asynchronous work) before it reaches the relay: wait until the page has the call.
-  for (let i = 0; i < 200 && ws.sent.at(-1).type !== "call"; i++) await settle();
+  await Promise.race([delivered.promise, asked]);
   const call = ws.sent.at(-1);
   assert.deepEqual([call.type, call.tool], ["call", "get_context"]);
   await kit.relay.webSocketMessage(ws, JSON.stringify({ type: "result", id: call.id, result: { showTitle: "Live talk", questions: [{ n: 1, text: "Why?" }], seq: 0 } }));

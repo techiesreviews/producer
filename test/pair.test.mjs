@@ -32,7 +32,11 @@ async function paired(now) {
 }
 
 test("a code: six letters and digits nobody mixes up, read back however it is typed", () => {
-  const codes = Array.from({ length: 500 }, () => newPairCode());
+  // Feed distinct draws. Two real random draws can legitimately give the same code.
+  const codes = Array.from({ length: 500 }, (_, i) => newPairCode((bytes) => {
+    bytes.set([i % 29, Math.floor(i / 29), 28, 27, 26, 25]);
+    return bytes;
+  }));
   for (const code of codes) assert.match(code, /^[2-9A-HJKMNP-TW-Z]{6}$/);
   assert.equal(new Set(codes).size, 500);
   assert.equal(pairCodeOf(" k7m-4qx "), CODE);
@@ -155,10 +159,13 @@ function site({ taken = 0 } = {}) {
 }
 const ask = (env, protocols, headers = {}) => worker.fetch(new Request(`${SITE}/api/pair`, { headers: { Upgrade: "websocket", Origin: SITE, "Sec-WebSocket-Protocol": protocols.join(", "), ...headers } }), env);
 
-test("/api/pair: a new code per computer, drawn again when it is in use; other sites and nonsense stay out", async () => {
+test("/api/pair: a new code per computer, drawn again when it is in use; other sites and nonsense stay out", async (t) => {
+  let draws = 0;
+  t.mock.method(crypto, "getRandomValues", (bytes) => bytes.fill(++draws));
   const env = site({ taken: 1 });
   await ask(env, pairProtocols({ side: "host" }), { "cf-connecting-ip": "2001:db8:9:1::1" });
   assert.equal(env.rooms.length, 2);
+  assert.equal(draws, 2);
   assert.notEqual(env.rooms[0].code, env.rooms[1].code);
   assert.ok(env.rooms.every((r) => isPairCode(r.code) && /^[0-9a-f]{64}$/.test(r.name) && r.name !== r.code));
   for (const [headers, status] of [[{ Origin: "https://elsewhere.example" }, 403], [{ Origin: "" }, 403], [{ Upgrade: "" }, 426], [{ "Sec-WebSocket-Protocol": "producer" }, 401], [{ "Sec-WebSocket-Protocol": `producer-pair, s.host, c.${CODE}` }, 401]]) {

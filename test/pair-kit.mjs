@@ -11,6 +11,12 @@ let turn = Promise.resolve();
 
 export function pairSite({ now = { t: Date.now() }, ip = "203.0.113.90" } = {}) {
   const rooms = new Map();
+  // A socket can send or close as soon as it opens. Drain that work too.
+  const pending = [];
+  const track = (operation) => { pending.push(operation); };
+  async function flush() {
+    while (pending.length) await Promise.all(pending.splice(0));
+  }
   const env = { ASSETS: { fetch: async () => new Response("page") }, RELAY: {
     idFromName: (name) => name,
     get(name) {
@@ -37,15 +43,15 @@ export function pairSite({ now = { t: Date.now() }, ip = "203.0.113.90" } = {}) 
       response = await worker.fetch(new Request(`${SITE}/api/pair`, { headers: { Upgrade: "websocket", Origin: SITE, "cf-connecting-ip": ip, "Sec-WebSocket-Protocol": protocols.join(", ") } }), env);
     } finally { pairs.onCreate = undefined; }
     const { room } = response;
-    const gone = (code) => { if (server.closed) return; server.closed = true; room?.relay.webSocketClose(server, code); };
+    const gone = (code) => { if (server.closed) return; server.closed = true; return room?.relay.webSocketClose(server, code); };
     return {
       status: response.status,
       send: (text) => (text === '{"type":"ping"}' ? message('{"type":"pong"}') : room?.relay.webSocketMessage(server, text)),
       close: () => gone(1000),
-      drop: () => { gone(1006); close(1006); },
+      drop: () => { const closed = gone(1006); close(1006); return closed; },
     };
   }
-  return { now, open, stored: () => [...rooms.values()].map(({ ctx }) => Object.fromEntries(ctx.storage.data)) };
+  return { now, open, track, flush, stored: () => [...rooms.values()].map(({ ctx }) => Object.fromEntries(ctx.storage.data)) };
 }
 
 /** A browser WebSocket's shape over open(), for src/pair-link.mjs in Node. */
@@ -57,8 +63,9 @@ export function nodeSockets(site) {
       message: (data) => { if (ws.readyState < 2) ws.dispatchEvent(new MessageEvent("message", { data })); },
       close: (code) => { if (ws.readyState === 3) return; ws.readyState = 3; ws.dispatchEvent(Object.assign(new Event("close"), { code })); },
     }).then((line) => { ws.line = line; if (ws.readyState === 0) { ws.readyState = 1; ws.dispatchEvent(new Event("open")); } return line; });
-    ws.send = (text) => { ready.then((line) => line.send(text)); };
-    ws.close = () => { if (ws.readyState === 3) return; ws.readyState = 3; ready.then((line) => line.close()); };
+    site.track(ready);
+    ws.send = (text) => site.track(ready.then((line) => line.send(text)));
+    ws.close = () => { if (ws.readyState === 3) return; ws.readyState = 3; site.track(ready.then((line) => line.close())); };
     ws.drop = () => ready.then((line) => line.drop());
     made.push(ws);
     return ws;
