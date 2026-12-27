@@ -19,6 +19,16 @@ export const MATCHES = 6;
 export function createQuestions() {
   let plan = [];
   const done = new Map(); // prepared question number -> "asked" | "skipped"
+  // Marks survive a shorter plan. Only the counts are limited to its current length.
+  let firstOpen = 1;
+  const counts = { asked: 0, skipped: 0 };
+
+  function mark(n, kind) {
+    done.set(n, kind);
+    counts[kind]++;
+    while (done.has(firstOpen)) firstOpen++;
+  }
+
   const gone = new Set(); // new questions (by their words) the host asked or skipped: they never come back
   let main = null;
   let alts = [];
@@ -46,7 +56,7 @@ export function createQuestions() {
     }
     alts = alts.filter(keep);
     main ??= alts.shift() ?? null;
-    for (let n = 1; n <= plan.length && (!main || (!relevant && alts.length < ALTS)); n++) {
+    for (let n = firstOpen; n <= plan.length && (!main || (!relevant && alts.length < ALTS)); n++) {
       const q = prepared(n, { from: "list" });
       if (!keep(q)) continue;
       if (!main) main = q; else alts.push(q);
@@ -62,7 +72,7 @@ export function createQuestions() {
 
   function move(kind) {
     if (!main) return false;
-    if (main.n) done.set(main.n, kind); else gone.add(key(main));
+    if (main.n) mark(main.n, kind); else gone.add(key(main));
     if (!main.n && kind === "asked") newAsked += 1;
     main = null;
     replaced = null;
@@ -73,7 +83,12 @@ export function createQuestions() {
   return {
     setPlan(texts) {
       // What was asked stays known by number, also while a plan being edited is shorter for a moment.
+      const previousLength = plan.length;
       plan = [...texts];
+      if (plan.length !== previousLength) {
+        counts.asked = counts.skipped = 0;
+        for (const [n, kind] of done) if (n <= plan.length) counts[kind]++;
+      }
       const again = (q) => (q && q.n ? prepared(q.n, q.why ? { why: q.why, from: q.from } : { from: q.from }) : q);
       main = again(main);
       replaced = main?.from === "picked" ? again(replaced) : null; // a pick a shorter plan dropped leaves nothing behind
@@ -125,7 +140,7 @@ export function createQuestions() {
     markAsked(n) {
       if (!prepared(n) || done.has(n)) return false;
       if (main?.n === n) return move("asked");
-      done.set(n, "asked");
+      mark(n, "asked");
       fill();
       return true;
     },
@@ -146,7 +161,12 @@ export function createQuestions() {
         replaced = null;
         return true;
       }
-      done.delete(n);
+      const previous = done.get(n);
+      if (previous) {
+        done.delete(n);
+        counts[previous]--;
+        firstOpen = Math.min(firstOpen, n);
+      }
       // The question it replaced comes first to swap back, and stays while the pick is on the card. Once the agent has
       // answered, a prepared one goes back to the list instead (it shows in Relevant now while it is a match).
       replaced = relevant && main?.n ? null : unpicked(main);
@@ -162,10 +182,9 @@ export function createQuestions() {
     },
 
     view() {
-      const values = [...done].filter(([n]) => n <= plan.length).map(([, kind]) => kind);
-      const asked = values.filter((v) => v === "asked").length;
-      const first = plan.findIndex((_, i) => !done.has(i + 1)) + 1 || null; // the first prepared question still open
-      return { main, alts: [...alts], relevant: shown(), first, counts: { asked, skipped: values.length - asked, left: plan.length - values.length } };
+      const first = firstOpen <= plan.length ? firstOpen : null;
+      const left = plan.length - counts.asked - counts.skipped;
+      return { main, alts: [...alts], relevant: shown(), first, counts: { ...counts, left } };
     },
   };
 }

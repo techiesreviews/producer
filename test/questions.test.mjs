@@ -402,3 +402,44 @@ test("a later answer with nothing usable keeps a prepared question swapped below
   assert.equal(q.suggest({ seq: 2, suggestions: [{ question: 1 }] }), false, "nothing shown changed");
   assert.deepEqual(texts(q.view()), ["New?", "C?"], "Q3 stays below to swap in");
 });
+
+test("walking a plan does not keep reading all earlier marks", () => {
+  // Count work instead of timing a busy test machine. Only the card gets the counting map.
+  const NativeMap = globalThis.Map;
+  let reads = 0;
+  let q;
+  try {
+    globalThis.Map = class extends NativeMap {
+      has(n) { reads++; return super.has(n); }
+      *[Symbol.iterator]() {
+        for (const entry of super[Symbol.iterator]()) {
+          reads++;
+          yield entry;
+        }
+      }
+    };
+    q = createQuestions();
+  } finally {
+    globalThis.Map = NativeMap;
+  }
+  const plan = Array.from({ length: 100 }, (_, i) => String(i + 1));
+  q.setPlan(plan);
+  q.markAsked(100);
+  q.skip();
+  for (let i = 2; i < 100; i++) {
+    assert.equal(q.view().first, i);
+    q.asked();
+  }
+  assert.equal(q.view().first, null);
+  assert.ok(reads < 20 * plan.length, `${reads} mark reads`);
+
+  q.setPlan(plan.slice(0, 2));
+  assert.deepEqual(q.view().counts, { asked: 1, skipped: 1, left: 0 });
+  q.pick(1);
+  assert.equal(q.view().first, 1);
+  q.setPlan(plan);
+  assert.deepEqual(q.view().counts, { asked: 99, skipped: 0, left: 1 });
+  q.asked();
+  assert.equal(q.view().first, null);
+  assert.equal(q.marked().asked.length, 100);
+});
