@@ -39,7 +39,7 @@ const mcpTips = (agent, cli, where = "") => {
   };
 };
 
-const CODEX_NOTE = "Codex blocks the network in safe mode.";
+const CODEX_NOTE = "Codex safe mode blocks the copied command. Connect with MCP is available.";
 
 export const AGENT_WAYS = {
   claude: { name: "Claude Code", chipTip: null, pasteNote: null, mcp: mcpTips("Claude Code", "claude", " (in the same folder)") },

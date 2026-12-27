@@ -48,7 +48,7 @@ const standInPrompter = (context, base) => context.route(`${PROMPTER}/**`, (rout
 const prompterOff = (page) => page.locator("#prompterSw").evaluate((b) => b.click());
 
 const AGENTS = "Claude Code Codex T3 Code i API key";
-const CODEX_TIP = "Codex blocks the network in safe mode.";
+const CODEX_TIP = "Codex safe mode blocks the copied command. Connect with MCP is available.";
 const T3_TIP = "T3 Code cannot take a private MCP line.";
 const LOCK_TIP = "Disconnect first to pick another agent.";
 const T3_MCP_TIP = "T3 Code cannot take a private MCP line.";
@@ -621,7 +621,7 @@ async function checkAgent(page, name, out, { base, touch, clipboard }) {
 }
 
 // Card 09: the ways to connect, per agent. Each chip shows its note by mouse or tap and by keyboard (Claude Code
-// none, Codex its safe-mode warning, T3 Code its "slower" note); Connect with MCP copies the agent's one-line setup
+// none, Codex its safe-mode warning, T3 Code its MCP limitation); Connect with MCP copies the agent's one-line setup
 // (Claude Code, Codex) and shows the same waiting and connected looks as the message; T3 Code's MCP button is off with
 // its reason; while connecting or connected the other agents are locked; Disconnect frees them. Returns screenshots.
 async function checkWays(page, name, out, { base, touch, clipboard }) {
@@ -991,7 +991,7 @@ export async function run({ browser, playwright, base, out }) {
     assert.deepEqual(requests.filter((u) => u.startsWith(PROMPTER)), Array(2).fill(`${PROMPTER}/api/agent-token`), `${name}: and the Prompter's token, once per connection with the switch on`);
     assert.deepEqual(problems, [], `${name}: no console error, warning or policy violation while connecting`);
     ok(`${name}: step 2 (copy the connect message, waiting, connected, Test with its seconds, Disconnect), by ${options.hasTouch ? "tap" : "mouse"} and keyboard`);
-    ok(`${name}: step 2 ways (each agent's note by ${options.hasTouch ? "tap" : "mouse"} and keyboard, the slower label on the message way and the recommended label on Connect with MCP for Claude Code and Codex, none for T3 Code, the agents locked while connected)`);
+    ok(`${name}: step 2 ways (each agent's note by ${options.hasTouch ? "tap" : "mouse"} and keyboard, the connection buttons without speed or recommendation labels, the agents locked while connected)`);
 
     // The Private chip is a real control (a button), so a screen reader and the keyboard reach it as one.
     assert.equal(await page.locator(".private").evaluate((el) => el.tagName), "BUTTON", `${name}: the chip is a button`);
