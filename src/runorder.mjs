@@ -8,8 +8,6 @@
 // least two different parts. A plan that lists every part first and the questions after them has them all under one
 // part (the last), so it says nothing about which part a question belongs to and its questions belong to no part.
 
-/** The short example under the paste box: one line of each kind. */
-export const PLAN_EXAMPLE = ["Show: Techies Live", "Guest: Jane Doe", "10 Intro", "20 Her story", "1. How did it start?"];
 
 /** Source cards use a portable line under their part, with no markup or fetched previews. */
 export const SOURCE_LIMITS = { count: 30, title: 160, url: 2000, summary: 240, why: 240 };
@@ -100,7 +98,7 @@ const PLAN_HOW = "A part is minutes, then a name (10 Intro); a question is numbe
 export function planButton(plan, { solo = false } = {}) {
   if (plan.ok) {
     const what = [plan.questions.length ? plural(plan.questions.length, solo ? "point" : "question") : "", plural(plan.parts.length, "part")].filter(Boolean);
-    return { state: "ok", text: `${what.join(" · ")} ✓`, tip: "Click to change the plan." };
+    return { state: "ok", text: `${what.join(" · ")} ✓`, tip: "Edit plan" };
   }
   if (plan.noParts) return { state: "error", text: "No parts with minutes", tip: `Add the run order, one part per line. ${PLAN_HOW}` };
   if (plan.sourceField) {
@@ -109,7 +107,7 @@ export function planButton(plan, { solo = false } = {}) {
   }
   if (plan.source) return { state: "error", text: `Source line ${plan.line} not clear`, tip: plan.sourceProblem || `Use Source: title | HTTPS link | summary | why, below its part. At most ${SOURCE_LIMITS.count} sources.` };
   if (plan.line) return { state: "error", text: `Line ${plan.line} not clear`, tip: `Line ${plan.line}: "${cutLine(plan.text)}". ${PLAN_HOW}` };
-  return { state: null, text: "Paste it myself", tip: solo ? "Paste your show name, points and run order." : "Paste your show name, guest, questions and run order." };
+  return { state: null, text: "Paste it myself", tip: null };
 }
 
 /** The top bar's show line: the show and the guest when the plan names them; a solo show says "solo" instead of a guest. */

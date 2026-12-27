@@ -28,17 +28,17 @@ export function restreamButton({ stream, link }) {
   const off = stream !== "restream" ? "Viewer chat works with Restream streams only. Wave.video does not share its chat with Producer." : "";
   if (off) return { text, off, state: null, tip: off };
   if (link.available === false) return { text: "Restream chat · not available yet", state: null, off: "Restream sign-in is not configured for this address yet.", tip: "" };
-  if (link.phase === "waiting" && link.reason) return { text: "Restream signed in · check live stream", state: "error", tip: `${link.reason} Press to disconnect.`, off: "" };
-  const active = "Press to disconnect from Restream. Chat stays on this computer unless you turn on AI picks.";
+  if (link.phase === "waiting" && link.reason) return { text: "Restream signed in · check live stream", state: "error", tip: link.reason, off: "" };
+  const active = "Chat stays on this computer unless you turn on AI picks.";
   const states = {
-    signing: ["Signing in to Restream…", "busy", "Finish sign-in in the Restream window. Press to cancel."],
+    signing: ["Signing in to Restream…", "busy", "Cancel sign-in"],
     connecting: ["Connecting chat…", "busy", active],
     waiting: ["Restream signed in · waiting for messages", "ok", active],
     on: ["Restream chat connected ✓", "ok", active],
     reconnecting: ["Restream chat · reconnecting…", "busy", active],
     failed: ["Chat not connected · try again", "error", link.reason],
   };
-  const [label, state, tip] = states[link.phase] ?? [text, null, link.reason || "Sign in to Restream to read viewer chat here. No AI needed. Nothing is stored."];
+  const [label, state, tip] = states[link.phase] ?? [text, null, link.reason || "No AI. Nothing is stored."];
   return { text: label, state, tip, off: link.available === null ? "Checking Restream sign-in availability." : "" };
 }
 

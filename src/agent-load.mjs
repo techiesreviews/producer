@@ -142,7 +142,7 @@ export function loadButton({ agent, load, locked = false, solo = false }) {
     const { plan } = load;
     const counts = [plan.questions.length ? loadPlural(plan.questions.length, solo ? "point" : "question") : "", loadPlural(plan.parts.length, "part")].filter(Boolean);
     const what = !plan.questions.length ? "Show" : solo ? "Points" : "Questions";
-    const tip = locked ? "The show has started, so the plan stays as it is." : "Your agent loads the show by itself when it connects. Press to load it again.";
+    const tip = locked ? "The show has started, so the plan stays as it is." : "Reload show";
     return { state: "ok", text: `${what} loaded by your agent · ${counts.join(" · ")} ✓`, tip, off: "", primary: false };
   }
   if (locked) return { state: null, text: label, tip: "", off: "The show has started, so the plan stays as it is.", primary: true };
@@ -150,5 +150,5 @@ export function loadButton({ agent, load, locked = false, solo = false }) {
   if (load.phase === "asking" && (agent === "on" || agent === "waiting")) return { state: "busy", text: "Agent is loading…", tip: `Waiting for ${load.name} to send the show.`, off: "", primary: false };
   if (agent !== "on") return { state: null, text: label, tip: "", off: agent === "elsewhere" ? "Your agent is connected in another tab." : "Connect your agent first (step 3).", primary: true };
   if (load.phase === "failed") return { state: "error", text: "Not loaded · try again", tip: load.reason, off: "", primary: false };
-  return { state: null, text: label, tip: `${load.name} sends the show name, guest, questions and run order. You can still change them.`, off: "", primary: true };
+  return { state: null, text: label, tip: load.name, off: "", primary: true };
 }

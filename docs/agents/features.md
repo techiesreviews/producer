@@ -40,7 +40,7 @@ Each entry:
 
 ### F-setup-02 "AI agent": connect Claude Code with the paste message
 - Try: In the AI agent step press Copy connect message, paste the message into Claude Code; watch the button; press Test; press the connected button to disconnect.
-- Good: As the mock-up: Claude Code picked, its Copy connect message carries a small "slower" label and Connect with MCP beside it a small "recommended" label; the button reads Waiting for Claude Code (breathing dot), then Claude Code connected (green) with Test beside it; Test reads Testing, then "Test ✓ · 4.2 s" with the sample answer in its tooltip, and the AI agent step turns green; a press on the connected button disconnects. No explainer text.
+- Good: Claude Code is selected. Both connection buttons show only their names. After a click the button reads Waiting for Claude Code (breathing dot), then Claude Code connected (green) with Test beside it; Test reads Testing, then "Test ✓ · 4.2 s" with the sample answer in its tooltip, and the AI agent step turns green; a press on the connected button disconnects. No explainer text.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/connect-copy.mjs`, `src/ui/tooltip.mjs`
 - Phone: yes
 - Spec: `test/browser/page.mjs`
@@ -88,7 +88,7 @@ Each entry:
 
 ### F-setup-06 "AI agent": Codex, T3 Code and Connect with MCP
 - Try: In the AI agent step hover, tap or Tab to Codex, T3 Code and API key and read their notes; pick Codex and read the notes on its buttons; with Claude Code or Codex picked press Connect with MCP and watch the button; press Test; hover or tap the connected button; try to pick another agent while connected, and while it only waits; press the connected button to disconnect. Pick T3 Code and press its switched-off Connect with MCP.
-- Good: Claude Code carries no note; Codex's tooltip is "Codex blocks the network in safe mode: allow network or use the MCP line" and its Copy connect message carries a small "slower" label; Connect with MCP carries a small "recommended" label for Claude Code and for Codex; T3 Code carries the label "slower" on its chip (not repeated on its button) with a tooltip that says it cannot take a private MCP line, and its Connect with MCP is switched off with that reason; the API key stays off ("Comes later"). Connect with MCP looks like the message button (waiting with the breathing dot, then connected in green, a press disconnects) and its tooltip says the entry stays in the agent's settings until the host removes it, with the command. While an agent is connected the other agents are switched off with a reason and the way not used steps aside; while the page only waits, picking another agent or pressing the other way gives the wait up. No explainer text; every note is a tooltip.
+- Good: The agent choices show their names. Codex warns when safe mode blocks the network. T3 Code has no private MCP line and shows that reason on its disabled button. The API key stays off ("Comes later"). Connect with MCP looks like the message button (waiting with the breathing dot, then connected in green, a press disconnects) and its tooltip says the entry stays in the agent's settings until the host removes it, with the command. While an agent is connected the other agents are switched off with a reason and the way not used steps aside; while the page only waits, picking another agent or pressing the other way gives the wait up. No explainer text; every note is a tooltip.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/agent-ways.mjs`, `src/agent-message.mjs`, `src/agent-link.mjs`, `src/connect-copy.mjs`, `src/ui/tooltip.mjs`
 - Phone: yes
 - Spec: `test/browser/page.mjs`
@@ -104,7 +104,7 @@ Each entry:
 
 ### F-setup-07 The plan step ("Show, points & plan", or questions with a guest): paste the plan by hand
 - Try: Press Paste it myself; paste a plan (Show:, Guest:, parts like "10 Intro", numbered questions); then paste a line the page cannot read; press the button again.
-- Good: The box opens under the button with the example's lines under it (the only words beyond the labels: no other explainer); the button reads "12 questions · 5 parts ✓" in green and the step turns green; the top bar names the show and the guest. A bad line reads "Line 4 not clear" on the button (orange, the rule in its tooltip) and the box gets an orange edge. No toast. The plan is never stored.
+- Good: The box opens under the button without an example; the button reads "12 questions · 5 parts ✓" in green and the step turns green; the top bar names the show and the guest. A bad line reads "Line 4 not clear" on the button (orange, the rule in its tooltip) and the box gets an orange edge. No toast. The plan is never stored.
 - Files: `src/page.html`, `src/app.css`, `src/app.js`, `src/runorder.mjs`, `src/showplan.mjs`
 - Phone: yes
 - Spec: `test/browser/runorder.mjs`

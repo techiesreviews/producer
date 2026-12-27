@@ -2,7 +2,7 @@
 // the producer screen, in Chromium through the real Worker. Desktop 1366x900 (wide) and phone 390x844 (compact), light
 // and dark. Time is Playwright's fake clock, paused, so minutes pass at once and exactly. The microphone and the speech model are stand-ins
 // here (the speech suite checks the real ones): only the producer screen behind them is under test.
-// Checks: the paste box opens from "Paste it myself" with the example under it; a bad line shows on the button and the
+// Checks: the paste box opens from "Paste it myself" without an example; a bad line shows on the button and the
 // box; a good plan shows its counts on the button and the show line; the producer screen shows the run order and the
 // clock; Start starts the clock (a double click does not skip a part); time left, over time and the plan difference;
 // Next part keeps each part's real time; the plan ends; compact shows now and next with All; nothing is stored or sent.
@@ -133,17 +133,14 @@ export async function run({ browser, base, out }) {
     assert.equal(await box.isVisible(), false, `${name}: no box until asked`);
     ok(`${name}: step 3 "Show, questions & plan" with Paste it myself`);
 
-    // Paste it myself opens the box, focused, with the example's lines under it.
+    // Paste it myself opens the box, focused, without extra instructions.
     await press(planBtn);
     assert.equal(await planBtn.getAttribute("aria-expanded"), "true", `${name}: the button says the box is open`);
     assert.ok(await box.evaluate((el) => el === document.activeElement), `${name}: the box has the focus`);
-    assert.equal(await text("planEg"), "Example Show: Techies Live Guest: Jane Doe 10 Intro 20 Her story 1. How did it start?", `${name}: the example under the box`);
+    assert.equal(await page.locator("#planEg").count(), 0);
     assert.equal(await box.evaluate((el) => document.getElementById(el.getAttribute("aria-labelledby")).textContent), "Show, questions & plan", `${name}: the box is named by its step`);
-    const boxRect = await box.boundingBox();
-    const egRect = await page.locator("#planEg").boundingBox();
-    assert.ok(egRect.y >= boxRect.y + boxRect.height - 1, `${name}: the example sits under the box`);
     if (phone) assert.ok(await box.evaluate((el) => parseFloat(getComputedStyle(el).fontSize) >= 16), `${name}: 16px text, so focusing the box does not zoom the phone`);
-    ok(`${name}: the paste box opens focused, with the example under it`);
+    ok(`${name}: the paste box opens focused, without an example`);
 
     // A bad line: the button names it, the box is marked invalid and described by the button, the step is not done.
     await box.fill("3 Intro\nhello there");
@@ -194,7 +191,7 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator("#runs").isVisible(), true, `${name}: the run order shows`);
     assert.equal(await text("runsTitle"), "Run order", `${name}: its heading`);
     assert.deepEqual([await text("clockTime"), await page.locator("#clockDelta").isVisible()], ["0:00", false], `${name}: the clock waits at 0:00`);
-    assert.equal(await page.locator("#clock").getAttribute("data-tip"), "Show time. It starts when you press Start.", `${name}: its tooltip`);
+    assert.equal(await page.locator("#clock").getAttribute("data-tip"), "Show time", `${name}: its tooltip`);
     assert.deepEqual([await text("runBtn"), await runBtn.getAttribute("class")], ["Start", "tb tb--primary tb--small"], `${name}: Start, orange`);
     assert.deepEqual(await states(), ["next", "later", "later", "later", "later"], `${name}: the first part is next`);
     assert.deepEqual(await times(), ["3:00", "8:00", "15:00", "10:00", "4:00"], `${name}: each part's planned minutes`);

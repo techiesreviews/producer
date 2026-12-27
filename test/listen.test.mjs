@@ -83,11 +83,10 @@ test("the browser service hears the host's microphone only: the sign never says 
 });
 
 
-test("the tab button: idle in Chrome says how to share and asks the host to wear headphones", () => {
+test("the tab button: idle in Chrome warns about guest audio", () => {
   const b = tabButton({ feature: chrome, guest: "yes", phase: "idle", stream: "restream" });
   assert.deepEqual([b.off, b.state, b.text], [false, null, "Share the studio tab with sound"]);
-  assert.match(b.tip, /^Pick a browser tab and tick "Also share tab audio"\./);
-  assert.match(b.tip, /Wear headphones/);
+  assert.match(b.tip, /microphone hears your guest/);
   assert.equal(tabButton({ feature: chrome, guest: null, phase: "idle", stream: "restream" }).off, false, "it can be shared before the guest answer is picked");
 });
 
@@ -117,8 +116,7 @@ test("the tab button: waiting for the pick, then shared under the studio's name,
   assert.deepEqual([on("restream").state, on("restream").text], ["ok", "Restream Studio tab"]);
   assert.equal(on("wave").text, "Wave.video tab");
   assert.equal(on("other").text, "Studio tab");
-  assert.match(on("restream").tip, /Press to stop sharing\.$/);
-  assert.match(on("restream").tip, /Headphones/);
+  assert.equal(on("restream").tip, "Hearing this tab as your guest.");
   const failed = tabButton({ feature: chrome, guest: "yes", phase: "error", problem: "NoTabSound", stream: "wave" });
   assert.deepEqual([failed.off, failed.state, failed.text], [false, "error", "No tab sound · try again"]);
 });
