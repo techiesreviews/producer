@@ -15,13 +15,13 @@ const LIVE = "https://producer.techies.tools";
 const PREVIEW = "https://preview-producer.techies.tools";
 const PROMPTER = { origin: "https://prompter.techies.tools", token: ["tp1", "m0abcdef", "y".repeat(43)].join("-") };
 
-test("the chips: Claude Code says nothing, Codex warns about safe mode, T3 Code is labelled slower", () => {
+test("the chips: Claude Code says nothing, Codex warns about safe mode, T3 Code has no private MCP line", () => {
   assert.deepEqual(Object.keys(AGENT_WAYS), ["claude", "codex", "t3"]);
   const { claude, codex, t3 } = AGENT_WAYS;
   assert.equal(claude.name, "Claude Code");
   assert.equal(claude.chipTip, null, "a fast way carries no tooltip");
   assert.equal(codex.name, "Codex");
-  assert.equal(codex.chipTip, "Codex blocks the network in safe mode.");
+  assert.equal(codex.chipTip, "Codex safe mode blocks the copied command. Connect with MCP is available.");
   assert.equal(t3.name, "T3 Code");
   assert.match(t3.chipTip, /cannot take a private MCP line/, "its tooltip says it has no MCP line");
   assert.equal(t3.mcp, null, "T3 Code has no MCP way");
