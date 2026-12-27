@@ -50,16 +50,19 @@ test("the foreground curl loop waits through idle answers with no sleep and ends
   const { token, born } = newToken(now.t);
   const kit = relayWith(now);
   await kit.tab(born);
-  const page = fakePage(kit.relay, lastServer(), { hold: 120 });
+  fakePage(kit.relay, lastServer(), {
+    hold: 0,
+    onHold(page) {
+      if (page.waits.length === 2) page.cue({ cue: "pause", transcript: [{ speaker: "guest", text: 'quote "idle":true if you like' }] });
+    },
+  });
   const s = await serve(now, kit.relay);
   try {
-    setTimeout(() => page.cue({ cue: "pause", transcript: [{ speaker: "guest", text: 'quote "idle":true if you like' }] }), 380);
     const r = await loop(s, token, "wait_for_cue", { seq: 0 });
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /^Cue: pause \(seq 1\)/);
     assert.match(r.stdout, /quote "idle":true if you like/, "a cue that mentions idle is not mistaken for one");
-    // At least one idle answer, then the cue (a busy computer starts curl slowly, so fewer rounds fit before the cue).
-    assert.ok(s.requests.length >= 2 && s.requests.length <= 6, `${s.requests.length} requests: it looped through idle answers`);
+    assert.equal(s.requests.length, 2, "one idle answer, then the cue");
     assert.ok(s.requests.every((n) => n === "wait_for_cue"));
     assert.ok(r.stdout.endsWith("Next: call wait_for_cue with seq 1 and your suggestions."), "nothing is added after the answer");
   } finally {
@@ -72,15 +75,19 @@ test("a loop that carries an answer repeats it on each idle round; the page show
   const { token, born } = newToken(now.t);
   const kit = relayWith(now);
   await kit.tab(born);
-  const page = fakePage(kit.relay, lastServer(), { hold: 100 });
+  const page = fakePage(kit.relay, lastServer(), {
+    hold: 0,
+    onHold(page) {
+      if (page.waits.length === 2) page.cue({ cue: "suggest_now", transcript: [] });
+    },
+  });
   page.cue({ cue: "pause", transcript: [{ speaker: "guest", text: "first point" }] });
   const s = await serve(now, kit.relay);
   try {
-    setTimeout(() => page.cue({ cue: "suggest_now", transcript: [] }), 330);
     const r = await loop(s, token, "wait_for_cue", { seq: 1, suggestions: [{ question: 2, why: "next in the list" }] });
     assert.equal(r.code, 0, r.stderr);
     assert.match(r.stdout, /^Cue: suggest_now \(seq 2\)/);
-    assert.ok(page.waits.length >= 2, `${page.waits.length} rounds`); // at least one idle round repeated the answer
+    assert.equal(page.waits.length, 2, "the loop repeated the answer after idle");
     assert.ok(page.waits.every((w) => w.suggestions?.length === 1), "every round carried the answer");
     assert.deepEqual(page.shown, [{ question: 2, why: "next in the list" }], "shown once");
   } finally {

@@ -9,8 +9,6 @@ import { isPairCode, PAIR_CODE_MS, PAIR_LIMITS, PAIR_SIDE } from "../src/pair-pr
 import { createTabletSender, pressForTablet, tabletKey, tabletText, TABLET_SEND_MS } from "../src/tablet-host.mjs";
 
 let clients = 0;
-/** Long enough for the scrambling (which runs beside this thread) and the messages after it. */
-const rest = () => new Promise((done) => { setTimeout(done, 25); });
 
 function side(name, site, now) {
   const net = nodeSockets(site);
@@ -30,9 +28,9 @@ function two() {
 async function joined() {
   const it = two();
   it.host.link.start();
-  await rest();
+  await it.site.flush();
   it.tablet.link.start(it.host.link.view().code);
-  await rest();
+  await it.site.flush();
   assert.deepEqual([it.host.link.view().state, it.tablet.link.view().state], ["on", "on"]);
   return it;
 }
@@ -41,58 +39,58 @@ test("a computer gets a code, a tablet joins with it, and screens and taps cross
   const { host, tablet, site } = two();
   host.link.start();
   assert.equal(host.link.view().state, "opening");
-  await rest();
+  await site.flush();
   const { state, code } = host.link.view();
   assert.equal(state, "waiting");
   assert.ok(isPairCode(code));
   tablet.link.start(code);
-  await rest();
+  await site.flush();
   assert.deepEqual([host.states, tablet.states], [["opening", "waiting", "on"], ["opening", "on"]]);
   assert.equal(host.link.send({ type: "screen", main: "a private question" }), true);
   tablet.link.send({ type: "tap", do: "asked", key: "k" });
-  await rest();
+  await site.flush();
   assert.deepEqual(tablet.heard, [{ type: "screen", main: "a private question" }]);
   assert.deepEqual(host.heard, [{ type: "tap", do: "asked", key: "k" }]);
   assert.doesNotMatch(JSON.stringify(site.stored()), /private question|asked/, "the server keeps neither");
 });
 
 test("a wrong code is refused, and the next try with the right one works", async () => {
-  const { host, tablet } = two();
+  const { host, tablet, site } = two();
   host.link.start();
-  await rest();
-  tablet.link.start("222222");
-  await rest();
+  await site.flush();
+  tablet.link.start(host.link.view().code === "222222" ? "333333" : "222222");
+  await site.flush();
   assert.equal(tablet.link.view().state, "refused");
   tablet.link.start(host.link.view().code);
-  await rest();
+  await site.flush();
   assert.equal(tablet.link.view().state, "on");
 });
 
 test("a tablet that loses its network comes back by itself, without a code", async () => {
-  const { host, tablet } = await joined();
+  const { host, tablet, site } = await joined();
   await tablet.net.made.at(-1).drop();
-  await rest();
+  await site.flush();
   assert.deepEqual([host.link.view().state, tablet.link.view().state], ["away", "lost"]);
   assert.equal(tablet.link.send({ type: "tap", do: "asked" }), false, "a tap meanwhile goes nowhere, not later");
   await tablet.timers.tick(500);
-  await rest();
+  await site.flush();
   assert.deepEqual([host.link.view().state, tablet.link.view().state], ["on", "on"]);
 });
 
 test("a computer that loses its network comes back too, and a woken page does not wait for its turn", async () => {
-  const { host, tablet } = await joined();
+  const { host, tablet, site } = await joined();
   await host.net.made.at(-1).drop();
-  await rest();
+  await site.flush();
   assert.deepEqual([host.link.view().state, tablet.link.view().state], ["lost", "away"]);
   host.link.wake();
-  await rest();
+  await site.flush();
   assert.deepEqual([host.link.view().state, tablet.link.view().state], ["on", "on"]);
 });
 
 test("a network that dies without a word is noticed by the missing answer to the keepalive", async () => {
-  const { tablet } = await joined();
+  const { tablet, site } = await joined();
   await tablet.timers.tick(PAIR_PING_MS);
-  await rest();
+  await site.flush();
   assert.equal(tablet.link.view().state, "on", "an answered keepalive changes nothing");
   tablet.net.made.at(-1).send = () => {};
   await tablet.timers.tick(PAIR_PING_MS * 2);
@@ -100,7 +98,7 @@ test("a network that dies without a word is noticed by the missing answer to the
 });
 
 test("a tablet back after a silent drop gets the whole screen, though the computer never saw it leave", async () => {
-  const { host, tablet } = await joined();
+  const { host, tablet, site } = await joined();
   assert.equal(host.fresh, 1);
   // The network is gone without a word: nothing goes out any more, not even the goodbye.
   const dead = tablet.net.made.at(-1);
@@ -108,7 +106,7 @@ test("a tablet back after a silent drop gets the whole screen, though the comput
   dead.close = () => { dead.readyState = 3; };
   await tablet.timers.tick(PAIR_PING_MS * 2);
   await tablet.timers.tick(500);
-  await rest();
+  await site.flush();
   assert.equal(tablet.link.view().state, "on");
   assert.deepEqual(host.states, ["opening", "waiting", "on"], "the computer was connected all along");
   assert.equal(host.fresh, 2, "and is asked for the whole screen again");
@@ -119,13 +117,13 @@ for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
     const it = await joined();
     it[who].offline = true;
     await it[who].net.made.at(-1).drop();
-    await rest();
+    await it.site.flush();
     it[who].link.stop();
-    await rest();
+    await it.site.flush();
     assert.deepEqual([it[who].link.view().state, it[other].link.view().state], ["off", "away"]);
     it[who].offline = false;
     await it[who].timers.tick(10_000);
-    await rest();
+    await it.site.flush();
     assert.deepEqual([it[who].link.view().state, it[other].link.view().state], ["off", "ended"]);
     assert.deepEqual(it.site.stored().filter((kept) => Object.keys(kept).length), []);
   });
@@ -137,10 +135,10 @@ test("a goodbye that gets lost on a dead connection is said again", async () => 
   dead.send = () => {};
   dead.close = () => { dead.readyState = 3; };
   tablet.link.stop();
-  await rest();
+  await site.flush();
   assert.deepEqual([tablet.link.view().state, host.link.view().state], ["off", "on"]);
   await tablet.timers.tick(6_000);
-  await rest();
+  await site.flush();
   assert.equal(host.link.view().state, "ended");
   assert.deepEqual(site.stored().filter((kept) => Object.keys(kept).length), []);
   const tries = tablet.net.made.length;
@@ -152,7 +150,7 @@ test("a goodbye gives up after about five minutes without a network: the room th
   const { host, tablet, site } = await joined();
   tablet.offline = true;
   await tablet.net.made.at(-1).drop();
-  await rest();
+  await site.flush();
   tablet.link.stop();
   for (let i = 0; i < 24; i++) await tablet.timers.tick(10_000);
   const before = tablet.tried;
@@ -162,19 +160,19 @@ test("a goodbye gives up after about five minutes without a network: the room th
   tablet.offline = false;
   const made = tablet.net.made.length;
   await tablet.timers.tick(60_000);
-  await rest();
+  await site.flush();
   assert.equal(tablet.net.made.length, made, "no more tries");
   assert.equal(host.link.view().state, "away");
   assert.equal(site.stored().filter((kept) => Object.keys(kept).length).length, 1);
 });
 
 test("a tablet that goes back while it is still joining does not leave the computer paired with nobody", async () => {
-  const { host, tablet } = two();
+  const { host, tablet, site } = two();
   host.link.start();
-  await rest();
+  await site.flush();
   tablet.link.start(host.link.view().code);
   tablet.link.stop();
-  await rest();
+  await site.flush();
   assert.deepEqual([tablet.link.view().state, host.link.view().state], ["off", "ended"]);
 });
 
@@ -182,7 +180,7 @@ for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
   test(`the ${who} disconnects: both sides end, and the code and tickets are gone`, async () => {
     const it = await joined();
     it[who].link.stop();
-    await rest();
+    await it.site.flush();
     assert.deepEqual([it[who].link.view(), it[other].link.view()], [{ state: "off", code: "" }, { state: "ended", code: "" }]);
     assert.deepEqual(it.site.stored().filter((kept) => Object.keys(kept).length), []);
     await it[other].timers.tick(60_000);
@@ -191,13 +189,13 @@ for (const [who, other] of [["host", "tablet"], ["tablet", "host"]]) {
 }
 
 test("a code nobody typed in ten minutes no longer works", async () => {
-  const { host, tablet, now } = two();
+  const { host, tablet, now, site } = two();
   host.link.start();
-  await rest();
+  await site.flush();
   const { code } = host.link.view();
   now.t += PAIR_CODE_MS + 1;
   tablet.link.start(code);
-  await rest();
+  await site.flush();
   assert.equal(tablet.link.view().state, "refused");
 });
 

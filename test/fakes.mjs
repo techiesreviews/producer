@@ -60,7 +60,7 @@ export const QUESTIONS = [{ n: 1, text: "What made you start?" }, { n: 2, text: 
  * A fake producer page on the tab's socket. `page.cue(item)` adds a cue ({ cue, transcript, chat }) with the next seq.
  * wait_for_cue answers at once with everything after the agent's seq, else holds for `hold` ms and answers idle.
  */
-export function fakePage(relay, ws, { hold = 25_000 } = {}) {
+export function fakePage(relay, ws, { hold = 25_000, onHold } = {}) {
   const page = { seq: 0, items: [], shown: [], waits: [], calls: [], held: [] };
   // The same answer to the same cue is shown once: a repeat (an idle round of the curl loop, or a retry) changes nothing.
   const answered = new Set();
@@ -109,6 +109,7 @@ export function fakePage(relay, ws, { hold = 25_000 } = {}) {
       w.timer = setTimeout(() => { page.held.splice(page.held.indexOf(w), 1); reply(msg.id, { result: { idle: true, seq: msg.args.seq ?? 0, ...(page.chatOn ? { chatOn: true } : {}), ...(page.viewerChat ? { viewerChat: page.viewerChat } : {}) } }); }, hold);
       w.timer.unref?.();
       page.held.push(w);
+      onHold?.(page);
       return;
     }
     return reply(msg.id, { error: `no such tool ${msg.tool}` });
