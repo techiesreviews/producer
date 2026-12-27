@@ -1389,10 +1389,10 @@ const session = createListening({
   Recognition: window.SpeechRecognition || window.webkitSpeechRecognition,
   features: browser.features,
   stream: streamName,
+  modeLocked: () => show.locked,
   onChange: renderListening,
   onLevel: (source, fill) => (source === "host" ? hostMeter : guestMeter).set(fill),
   onText: hear,
-  onTalking: (source) => cues.talking(source),
   onPause: paused,
   onFail: engineFailed,
 });

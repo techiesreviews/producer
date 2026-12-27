@@ -6,10 +6,10 @@
 // against their SHA-256 and kept in the browser's cache, so a later visit loads without downloading.
 //
 // One stream per source: "host" (the microphone) and "guest" (the shared tab), kept apart in lanes.mjs and never mixed.
-// Page -> worker: { type: "load" }, { type: "audio", source, samples: Float32Array, rate, solo },
+// Page -> worker: { type: "load" }, { type: "audio", source, samples: Float32Array, rate, lockedSolo },
 //   { type: "stop" } (every source) or { type: "stop", source }.
 // Worker -> page: { type: "progress", loaded, total }, { type: "ready" }, { type: "error", reason },
-//   { type: "text", source, piece, final, text, start, end }, { type: "talking", source } and { type: "pause", source, at }.
+//   { type: "text", source, piece, final, text, start, end } and { type: "pause", source, at }.
 // Times are seconds of the sound that source has delivered since it last started.
 import { guardRepeats } from "./repeat.mjs";
 import { createJobs, createLanes } from "./lanes.mjs";
@@ -123,7 +123,6 @@ async function pump() {
       const job = jobs.next();
       if (!job) break;
       if (job.type === "pause") { post({ type: "pause", source: job.source, at: job.at }); continue; }
-      if (job.talkingOnly) { post({ type: "talking", source: job.source }); continue; }
       const text = await transcribe(job);
       if (text) post({ type: "text", source: job.source, piece: job.piece, final: job.type === "final", text, start: job.start, end: job.end });
     }
@@ -132,12 +131,12 @@ async function pump() {
   }
 }
 
-function take(events, solo) {
+function take(events, lockedSolo) {
   for (const e of events) {
-    // Solo drafts only tell cues the host is speaking. Keep their place in the queue
-    // in case Setup switches to a guest while the microphone stays on.
-    if (solo === true && e.source === "host" && e.type === "draft") {
-      jobs.add({ type: "draft", source: e.source, piece: e.piece, talkingOnly: true });
+    // After Start locks solo, no new guest pauses can arrive. Any already queued
+    // come before drafts. Retire the older host draft this one would replace.
+    if (lockedSolo === true && e.source === "host" && e.type === "draft") {
+      jobs.dropDrafts("host");
     } else jobs.add(e);
   }
   pump().catch((error) => post({ type: "error", reason: String(error?.message || error) }));
@@ -151,7 +150,7 @@ self.onmessage = ({ data }) => {
     );
   } else if (data.type === "audio") {
     if (!asr) return;
-    take(lanes.push(data.source, data.samples, data.rate), data.solo);
+    take(lanes.push(data.source, data.samples, data.rate), data.lockedSolo);
   } else if (data.type === "stop") {
     take(lanes.stop(data.source));
     jobs.dropDrafts(data.source);
