@@ -7,37 +7,12 @@ on:
 permissions:
   contents: read
 jobs:
-  suite:
+  unit:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    outputs:
-      checkout: ${{ steps.checkout.outcome }}
-      node: ${{ steps.node.outcome }}
-      tests: ${{ steps.tests.outcome }}
     steps:
-      - id: checkout
-        uses: actions/checkout@v4
-      - id: node
-        uses: actions/setup-node@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - id: tests
-        run: node --test test/*.test.mjs
-
-  # Keep the required name. A skipped job or step must never count as a pass.
-  unit:
-    needs: suite
-    if: always()
-    runs-on: ubuntu-slim
-    steps:
-      - name: Require every step to pass
-        env:
-          SUITE: ${{ needs.suite.result }}
-          CHECKOUT: ${{ needs.suite.outputs.checkout }}
-          NODE: ${{ needs.suite.outputs.node }}
-          TESTS: ${{ needs.suite.outputs.tests }}
-        run: |
-          test "$SUITE" = success &&
-          test "$CHECKOUT" = success &&
-          test "$NODE" = success &&
-          test "$TESTS" = success
+      - run: node --test test/*.test.mjs
