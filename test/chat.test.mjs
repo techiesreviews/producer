@@ -473,3 +473,21 @@ test("new direct IDs do not reparse the chat history", (t) => {
   assert.equal(chat.view().messages.length, 100);
   assert.ok(parse.mock.callCount() <= 100, "at most one timestamp parse per arrival");
 });
+
+test("the first direct ID claims an agent message across time zones and later IDs stay distinct", (t) => {
+  const { chat } = connected();
+  const message = msg("Same question?", { time: "2026-12-15T19:00:00Z" });
+  chat.agentPost({ messages: [{ ...message, time: "2026-12-15T20:00:00+01:00" }] });
+  const original = chat.view().messages[0];
+  chat.disconnect();
+  chat.directState("waiting");
+  chat.directMessage({ ...message, key: "first" });
+  assert.deepEqual(chat.view().messages.map((m) => m.id), [original.id]);
+
+  const parse = t.mock.method(Date, "parse");
+  for (let i = 0; i < 100; i++) chat.directMessage({ ...message, key: String(i) });
+  assert.equal(chat.view().messages.length, 101);
+  assert.ok(parse.mock.callCount() <= 100, "at most one timestamp parse per new ID after a match");
+  chat.directMessage({ ...message, key: "first" });
+  assert.equal(chat.view().messages.length, 101, "replaying the first ID still finds the original row");
+});
