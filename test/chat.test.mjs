@@ -526,3 +526,85 @@ test("the first direct ID claims an agent message across time zones and later ID
   chat.directMessage({ ...message, key: "first" });
   assert.equal(chat.view().messages.length, 101, "replaying the first ID still finds the original row");
 });
+
+test("lookup parses only incoming timestamps for direct IDs, keyless arrivals, agent batches and picks", (t) => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const parse = t.mock.method(Date, "parse");
+  const counts = {};
+  function count(name) {
+    counts[name] = parse.mock.callCount();
+    parse.mock.resetCalls();
+  }
+  for (let i = 0; i < 100; i++) chat.directMessage(msg(`Direct ${i}?`, { key: String(i) }));
+  count("direct");
+  for (let i = 0; i < 100; i++) chat.directMessage(msg(`Direct ${i}?`, { key: String(i) }));
+  count("repeatedId");
+  chat.setPicks(true);
+  const { session } = chat.aiContext();
+  const pick = msg("Direct 99?", { pick: "Last question" });
+  assert.equal(chat.agentPost({ chatSession: session, messages: [pick] }).result.shown, 1);
+  assert.equal(chat.view().pick.text, pick.text);
+  count("directPick");
+  for (let i = 0; i < 100; i++) chat.directMessage(msg(`Keyless ${i}`));
+  count("keyless");
+  chat.disconnect();
+  chat.ask("Sample agent", () => true);
+  const batch = Array.from({ length: 50 }, (_, i) => msg(`Agent ${i}`));
+  assert.equal(chat.agentPost({ messages: batch }).result.shown, 50);
+  count("agent");
+  chat.agentPost({ messages: batch });
+  count("replay");
+  assert.equal(chat.view().messages.length, 250);
+  t.diagnostic(JSON.stringify(counts));
+  assert.deepEqual(counts, { direct: 100, repeatedId: 0, directPick: 1, keyless: 100, agent: 50, replay: 50 });
+});
+
+test("replay skips demo rows and follows the oldest genuine ID through promotion, eviction and reset", (t) => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const message = msg("Same words");
+  chat.directMessage(message, "before", { simulated: true });
+  chat.directMessage(message, "0:01");
+  chat.directMessage({ ...message, key: "first" });
+  chat.directMessage({ ...message, key: "second" }, "0:02");
+  chat.discardSimulated();
+  const [first, second] = chat.view().messages;
+  assert.equal(first.key, "direct:first");
+  assert.equal(second.key, "direct:second");
+  for (let i = 0; i < 1998; i++) chat.directMessage(msg(`Other ${i}`, { key: String(i) }));
+  chat.directMessage(msg("One more", { key: "extra" }));
+  assert.equal(chat.view().messages[0].id, second.id);
+  chat.disconnect();
+  chat.ask("Sample agent", () => true);
+  const parse = t.mock.method(Date, "parse");
+  chat.agentPost({ messages: [{ ...message, pick: "Follow up" }] });
+  assert.equal(chat.view().pick.id, second.id);
+  chat.disconnect({ clear: true });
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ messages: [message] });
+  const fresh = chat.view().messages;
+  assert.equal(fresh.length, 1);
+  assert.ok(fresh[0].id > second.id);
+  assert.equal(parse.mock.callCount(), 2, "one lookup per arrival even after eviction or reset");
+});
+
+test("an author's prefix cannot turn a signature into a direct ID or a demo key", () => {
+  const chat = createChat();
+  chat.directState("waiting");
+  const message = msg("Where next?", { author: "Direct: Viewer" });
+  chat.directMessage(message, "before", { simulated: true });
+  chat.directMessage({ ...message, key: "one" }, "0:05");
+  chat.directMessage({ ...message, key: "two" }, "0:06");
+  chat.setPicks(true);
+  const { session } = chat.aiContext();
+  chat.agentPost({ chatSession: session, messages: [{ ...message, pick: "Direct pick" }] });
+  assert.equal(chat.view().pick.at, "0:05");
+  chat.disconnect();
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ messages: [{ ...message, pick: "Next step" }] });
+  assert.equal(chat.view().pick.at, "0:05");
+  chat.agentPost({ messages: [{ ...message, author: "Demo:Direct: Viewer" }] }, "0:07");
+  chat.discardSimulated();
+  assert.deepEqual(chat.view().messages.map((m) => m.at), ["0:05", "0:06", "0:07"]);
+});

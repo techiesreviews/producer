@@ -89,8 +89,10 @@ const chatIsQuestion = (text) => /[?？؟]\s*$/.test(text); // also the full-wid
 export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers = globalThis } = {}) {
   const link = { phase: "off", name: "", reason: "", note: "", timer: 0, asked: false };
   const messages = [];
-  const byKey = new Map();
-  const simulatedIds = new Set();
+  // Only direct IDs and demo keys go in bySource. A viewer name can itself begin with "direct:" or "demo:".
+  const bySource = new Map();
+  const bySignature = new Map(); // Sets keep arrival order when distinct IDs have the same words and time.
+  const simulatedRows = new Set();
   let nextId = 1;
   let card = null; // the id of the question on the card
   let pickSeq = 0;
@@ -107,46 +109,53 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     const time = Number.isFinite(instant) ? instant : (m.time ?? "");
     return `${m.author}\n${m.platform ?? ""}\n${time}\n${m.text}`.toLowerCase();
   };
-  const signatureOf = (m) => messageKey({ author: m.who, platform: m.where, time: m.time, text: m.text });
   function remove(got) {
     messages.splice(messages.indexOf(got), 1);
-    for (const [key, row] of byKey) if (row === got) byKey.delete(key);
-    simulatedIds.delete(got.id);
+    if (bySource.get(got.key) === got) bySource.delete(got.key);
+    const signature = messageKey({ author: got.who, platform: got.where, time: got.time, text: got.text });
+    const matches = bySignature.get(signature);
+    matches.delete(got);
+    if (!matches.size) bySignature.delete(signature);
+    simulatedRows.delete(got);
     if (card === got.id) card = null;
   }
-  function add(m, stamp, key = messageKey(m), simulated = false) {
-    let got = byKey.get(key);
-    if (!got && !simulated) {
-      const signature = messageKey(m);
-      // The indexed lookup covers direct chat messages with an ID.
-      // Messages without an ID through the agent still scan as before.
-      if (key.startsWith("direct:")) {
-        // Legacy rows are already indexed by signature. Only the first direct ID may claim one.
-        const legacy = byKey.get(signature);
-        if (legacy && !legacy.key.startsWith("direct:") && !simulatedIds.has(legacy.id)) {
-          got = legacy;
-          got.key = key;
-        }
-      } else {
-        // The agent has no source IDs. Reconcile its replay with the first matching genuine row.
-        got = messages.find((row) => !simulatedIds.has(row.id) && signatureOf(row) === signature);
-      }
-      if (got) byKey.set(key, got);
+  function match(signature, source) {
+    // At most one demo copy can precede the oldest genuine row.
+    for (const row of bySignature.get(signature) ?? []) {
+      if (simulatedRows.has(row)) continue;
+      if (!source) return row;
+      // Only the first direct ID can claim a row without an ID.
+      if (bySource.get(row.key) === row) return;
+      row.key = source;
+      bySource.set(source, row);
+      return row;
     }
-    const question = m.question ?? (got ? got.q : chatIsQuestion(m.text));
-    if (!got) {
-      // Past the cap the oldest plain message goes (a question always stays), so the newest chat keeps coming.
-      if (messages.length >= CHAT_KEPT) {
-        const old = messages.findIndex((x) => !x.q);
-        if (old >= 0) remove(messages[old]);
-      }
-      got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q: false, s: "", doneAt: "", done: 0, pick: "", picked: 0 };
-      messages.push(got);
-      byKey.set(key, got);
-      if (simulated) simulatedIds.add(got.id);
+  }
+  function add(m, stamp, simulated = false) {
+    const source = !simulated && m.key ? `direct:${m.key}` : "";
+    const known = source && bySource.get(source);
+    if (known) return update(known, m);
+    const signature = messageKey(m);
+    const key = simulated ? `demo:${signature}` : source || signature;
+    let got = simulated ? bySource.get(key) : match(signature, source);
+    if (got) return update(got, m);
+    // Past the cap the oldest plain message goes (a question always stays), so the newest chat keeps coming.
+    if (messages.length >= CHAT_KEPT) {
+      const old = messages.findIndex((x) => !x.q);
+      if (old >= 0) remove(messages[old]);
     }
+    const q = m.question ?? chatIsQuestion(m.text);
+    got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q, s: q ? "open" : "", doneAt: "", done: 0, pick: "", picked: 0 };
+    messages.push(got);
+    if (source || simulated) bySource.set(key, got);
+    if (simulated) simulatedRows.add(got);
+    if (!bySignature.has(signature)) bySignature.set(signature, new Set());
+    bySignature.get(signature).add(got);
+    return update(got, m);
+  }
+  function update(got, m) {
     // The agent's pick makes it a question it found worth asking; a pick on a question already done is let go.
-    if ((question || m.pick) && !got.q) { got.q = true; got.s = "open"; }
+    if ((m.question || m.pick) && !got.q) { got.q = true; got.s = "open"; }
     // One pick at a time: a new pick lets the older ones go (they were for a point that has passed).
     if (m.pick && got.s === "open") {
       for (const other of messages) if (other !== got) other.pick = "";
@@ -162,11 +171,11 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     },
     directMessage(message, at = "", { simulated = false } = {}) {
       if (!direct || link.phase === "off") return;
-      add(message, at, simulated ? `demo:${messageKey(message)}` : message.key ? `direct:${message.key}` : messageKey(message), simulated);
+      add(message, at, simulated);
       link.phase = "on";
     },
     discardSimulated() {
-      for (const row of [...messages]) if (simulatedIds.has(row.id)) remove(row);
+      for (const row of simulatedRows) remove(row);
     },
     setPicks(yes) {
       consent = yes ? crypto.randomUUID() : "";
@@ -197,12 +206,18 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       const { messages: list, waiting, problem } = read.chat;
       if (direct) {
         if (!consent || read.chat.chatSession !== consent || !["on", "waiting", "reconnecting"].includes(link.phase)) return { error: "AI picks are off, or this answer belongs to an earlier chat session." };
-        const knownMessage = (m) => messages.find((known) => known.q && known.s === "open" && messageKey({ author: known.who, platform: known.where, time: known.time, text: known.text }) === messageKey(m));
-        if (waiting || problem || list.some((m) => !knownMessage(m))) return { error: "Pick only a viewer question already supplied by Producer. Do not retrieve or add chat." };
-        for (const m of list) {
-          const known = knownMessage(m);
-          if (known && m.pick) add({ ...m, question: true }, at, known.key);
-        }
+        // Validate the entire batch before applying any picks. A later identical question may still be open.
+        const known = list.map((m) => {
+          let demo;
+          for (const row of bySignature.get(messageKey(m)) ?? []) {
+            if (row.s !== "open") continue;
+            if (!simulatedRows.has(row)) return row;
+            demo = row;
+          }
+          return demo; // A demo show can also use picks.
+        });
+        if (waiting || problem || known.includes(undefined)) return { error: "Pick only a viewer question already supplied by Producer. Do not retrieve or add chat." };
+        list.forEach((m, i) => { if (m.pick) update(known[i], m); });
         return { result: { shown: list.length } };
       }
       if (read.chat.chatSession !== undefined) return { error: "This direct-chat pick belongs to an earlier chat session." };
@@ -222,7 +237,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       stopTimer();
       consent = "";
       for (const m of messages) m.pick = "";
-      if (clear) { messages.length = 0; byKey.clear(); simulatedIds.clear(); card = null; }
+      if (clear) { messages.length = 0; bySource.clear(); bySignature.clear(); simulatedRows.clear(); card = null; }
       Object.assign(link, { phase: "off", reason: "", note: "" });
     },
 
