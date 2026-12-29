@@ -383,16 +383,51 @@ test("R2-7: a legacy row acquires its first direct identity without merging dist
   const { chat } = connected();
   const message = msg("Same question?");
   chat.agentPost({ messages: [message] }, "0:01");
-  chat.mark(chat.view().messages[0].id, "answered", "0:02");
+  chat.mark(chat.view().messages[0].id, "answered", "0:05");
   const saved = chat.view().messages[0];
   chat.disconnect(); chat.directState("waiting");
   chat.directMessage({ ...message, key: "actual-first" });
   assert.equal(chat.view().messages.length, 1);
   assert.equal(chat.view().messages[0].id, saved.id);
-  assert.equal(chat.view().messages[0].doneAt, saved.doneAt);
+  assert.equal(chat.view().messages[0].s, "answered");
+  assert.equal(chat.view().messages[0].doneAt, "0:05");
   chat.directMessage({ ...message, key: "actual-second" });
   assert.equal(chat.view().messages.length, 2);
   assert.equal(chat.view().messages[1].s, "open");
+});
+
+test("a direct message stays separate from a matching demo row that came first", () => {
+  const chat = createChat();
+  chat.directState("on");
+  const message = msg("Same question?");
+  chat.directMessage(message, "before", { simulated: true });
+  chat.directMessage({ ...message, key: "real" }, "0:01");
+  const rows = chat.view().messages;
+  assert.deepEqual(rows.map((m) => m.at), ["before", "0:01"]);
+  chat.discardSimulated();
+  assert.deepEqual(chat.view().messages, [rows[1]]);
+});
+
+test("after eviction, replaying the direct ID of a claimed agent row adds one new row", () => {
+  const { chat } = connected();
+  const message = msg("Original message");
+  chat.agentPost({ messages: [message] });
+  const originalId = chat.view().messages[0].id;
+  chat.disconnect();
+  chat.directState("waiting");
+  const first = { ...message, key: "first" };
+  chat.directMessage(first);
+  for (let i = 1; i < 2000; i++) chat.directMessage({ ...msg(`Filler ${i}`), key: String(i) });
+  assert.equal(chat.view().messages[0].id, originalId);
+  chat.directMessage({ ...msg("Next message"), key: "next" });
+  assert.ok(!chat.view().messages.some((m) => m.id === originalId));
+  chat.directMessage(first, "2:00");
+  const rows = chat.view().messages;
+  assert.equal(rows.length, 2000);
+  assert.equal(rows.at(-1).text, message.text);
+  assert.equal(rows.at(-1).at, "2:00");
+  assert.notEqual(rows.at(-1).id, originalId);
+  assert.equal(rows.filter((m) => m.text === message.text).length, 1);
 });
 
 test("R2-8: consent remains controllable during connecting without enabling delivery", () => {
