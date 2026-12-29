@@ -30,9 +30,13 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 }
 .tb:active { background: var(--pressed); }
 @media (hover: hover) and (pointer: fine) { .tb:hover:not([aria-disabled="true"]) { background: var(--hover); } }
-.tb--primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
-.tb--primary:active { background: color-mix(in oklch, var(--accent) 88%, var(--ink)); }
-@media (hover: hover) and (pointer: fine) { .tb--primary:hover:not([aria-disabled="true"]) { background: color-mix(in oklch, var(--accent) 88%, var(--ink)); } }
+/* Busy and error labels use the regular button surface, never orange behind status colours. */
+.tb--primary:not([data-state]) { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.tb--primary:active:not([data-state]),
+.tb--primary[data-busy],
+.alt[data-busy] .tb--primary { background: color-mix(in oklch, var(--accent) 88%, var(--ink)); }
+@media (hover: hover) and (pointer: fine) { .tb--primary:hover:not([aria-disabled="true"], [data-state]) { background: color-mix(in oklch, var(--accent) 88%, var(--ink)); } }
+.tb--primary[data-state="error"]:active { background: var(--raised); }
 .tb--big { min-block-size: 2.75rem; padding-inline: 1.1rem; font-size: 0.95rem; }
 .tb[data-state="ok"] { border-color: color-mix(in oklch, var(--agent) 45%, transparent); color: var(--agent-ink); }
 .tb[data-state="busy"] { color: var(--muted); cursor: progress; }
@@ -355,7 +359,8 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 .pad .chip { font-size: 0.8rem; }
 #padSuggest { min-inline-size: 11.5rem; }
 #padSuggest[data-thinks] { background: transparent; border-color: var(--line-strong); color: var(--muted); }
-.pad [data-busy], .pad-top [data-busy] { opacity: 0.6; }
+/* On the tablet an orange action shows its pressed colour until the computer replies. */
+.pad [data-busy]:not(.tb--primary, :has(.tb--primary)), .pad-top [data-busy] { opacity: 0.6; }
 
 /* A row of choices, one pressed (filled) at a time. */
 .seg { display: inline-flex; flex-wrap: wrap; padding: 2px; gap: 2px; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
