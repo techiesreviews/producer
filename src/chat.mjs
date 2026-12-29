@@ -118,6 +118,8 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     let got = byKey.get(key);
     if (!got && !simulated) {
       const signature = messageKey(m);
+      // The indexed lookup covers direct chat messages with an ID.
+      // Messages without an ID through the agent still scan as before.
       if (key.startsWith("direct:")) {
         // Legacy rows are already indexed by signature. Only the first direct ID may claim one.
         const legacy = byKey.get(signature);
