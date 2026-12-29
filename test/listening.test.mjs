@@ -83,7 +83,7 @@ function setup({ tabSound = { on: true }, webSpeech = { on: true, company: "Goog
     return { start: (track) => service.log.push(["start", track]), stop: () => service.log.push(["stop"]) };
   };
   const out = { changes: 0, levels: [], texts: [], pauses: [], fails: [] };
-  const picked = { stream };
+  const picked = { stream, locked: false };
   const session = createListening({
     media,
     openTap,
@@ -91,6 +91,7 @@ function setup({ tabSound = { on: true }, webSpeech = { on: true, company: "Goog
     createService,
     features: { tabSound, webSpeech },
     stream: () => picked.stream,
+    modeLocked: () => picked.locked,
     onChange: () => { out.changes++; },
     onLevel: (source, fill) => out.levels.push([source, fill]),
     onText: (piece) => out.texts.push(piece),
@@ -706,4 +707,35 @@ test('manual opening releases prepared sound and refuses while a permission answ
   assert.equal(t.session.view().listening, false);
   assert.equal(t.session.view().guest, 'yes');
   assert.ok(t.taps.every(tap => tap.closed));
+});
+
+test("the local worker skips drafts only after Start locks a solo show, including after Listen", async () => {
+  const t = setup();
+  const worker = await readySetup(t);
+  t.session.open();
+  const mic = () => t.taps[0].onChunk(chunk(0.1), 16000);
+  for (const answer of ["solo", null, "no", "yes", "solo"]) {
+    t.session.answerGuest(answer);
+    mic();
+  }
+  assert.deepEqual(worker.sent("audio").map(m => m.lockedSolo), [false, false, false, false, false]);
+  t.picked.locked = true;
+  mic();
+  assert.equal(worker.sent("audio").at(-1).lockedSolo, true);
+  t.session.stop();
+  const listen = t.session.pressListen();
+  t.asks.mic.at(-1).give();
+  await listen;
+  t.taps.at(-1).onChunk(chunk(0.1), 16000);
+  assert.equal(worker.sent("audio").length, 7);
+  assert.equal(worker.sent("audio").at(-1).lockedSolo, true);
+});
+
+test("a guest show keeps drafts for both sources after Start", async () => {
+  const t = setup();
+  const worker = await readySetup(t);
+  t.session.open();
+  t.picked.locked = true;
+  for (const tap of t.taps) tap.onChunk(chunk(0.1), 16000);
+  assert.deepEqual(worker.sent("audio").map(m => [m.source, m.lockedSolo]), [["host", false], ["guest", false]]);
 });

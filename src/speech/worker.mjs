@@ -6,7 +6,7 @@
 // against their SHA-256 and kept in the browser's cache, so a later visit loads without downloading.
 //
 // One stream per source: "host" (the microphone) and "guest" (the shared tab), kept apart in lanes.mjs and never mixed.
-// Page -> worker: { type: "load" }, { type: "audio", source, samples: Float32Array, rate },
+// Page -> worker: { type: "load" }, { type: "audio", source, samples: Float32Array, rate, lockedSolo },
 //   { type: "stop" } (every source) or { type: "stop", source }.
 // Worker -> page: { type: "progress", loaded, total }, { type: "ready" }, { type: "error", reason },
 //   { type: "text", source, piece, final, text, start, end } and { type: "pause", source, at }.
@@ -131,8 +131,14 @@ async function pump() {
   }
 }
 
-function take(events) {
-  for (const e of events) jobs.add(e);
+function take(events, lockedSolo) {
+  for (const e of events) {
+    // After Start locks solo, no new guest pauses can arrive. Any already queued
+    // come before drafts. Retire the older host draft this one would replace.
+    if (lockedSolo === true && e.source === "host" && e.type === "draft") {
+      jobs.dropDrafts("host");
+    } else jobs.add(e);
+  }
   pump().catch((error) => post({ type: "error", reason: String(error?.message || error) }));
 }
 
@@ -144,7 +150,7 @@ self.onmessage = ({ data }) => {
     );
   } else if (data.type === "audio") {
     if (!asr) return;
-    take(lanes.push(data.source, data.samples, data.rate));
+    take(lanes.push(data.source, data.samples, data.rate), data.lockedSolo);
   } else if (data.type === "stop") {
     take(lanes.stop(data.source));
     jobs.dropDrafts(data.source);

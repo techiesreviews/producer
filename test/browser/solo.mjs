@@ -57,7 +57,10 @@ export function standIns() {
     if (!String(url).includes("/speech/")) return new RealWorker(url, options);
     const fake = new EventTarget();
     fake.emit = (data) => fake.dispatchEvent(new MessageEvent("message", { data }));
-    fake.postMessage = (message) => { if (message?.type === "load") queueMicrotask(() => fake.emit({ type: "ready" })); };
+    fake.postMessage = (message) => {
+      if (message?.type === "load") queueMicrotask(() => fake.emit({ type: "ready" }));
+      if (message?.type === "audio" && message.source === "host") fake.lockedSolo = message.lockedSolo;
+    };
     fake.terminate = () => {};
     window.__speech = fake;
     return fake;
@@ -238,7 +241,9 @@ export async function run({ browser, base, out }) {
     assert.equal(await page.locator("#nextFoot").isVisible(), false, `${name}: no Suggest now on a solo show (as the prototype)`);
     assert.equal(await page.locator("#chat").isVisible(), true, `${name}: the viewer chat panel shows`);
     assert.equal(await text("#chatList .msg .msg__t"), "before", `${name}: a message from before Start says "before", never a show time`);
+    await page.waitForFunction(() => window.__speech.lockedSolo === false);
     await press(page.locator("#runBtn")); // Start
+    await page.waitForFunction(() => window.__speech.lockedSolo === true);
     const other = page.locator('#modeSeg [data-v="guest"]');
     assert.deepEqual([await other.getAttribute("aria-disabled"), await other.getAttribute("data-tip")], ["true", "The show has started, so the show type stays as it is."], `${name}: once the clock runs the show type is fixed`);
     await other.dispatchEvent("click"); // the setup is out of sight on the producer screen: the press goes to the button itself

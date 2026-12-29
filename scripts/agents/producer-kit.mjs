@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // This project's own kit commands, run through scripts/agents/project.d/: specs (browser checks) and size.
 // Unit tests run through the shared `kit unit`. Evidence: .scratch/producer/<command>-<time>/. No installs, no deploys.
-import { execFileSync } from "node:child_process";
 import { createServer } from "node:http";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
@@ -33,7 +32,6 @@ const stamp = new Date().toISOString().replace(/[:.]/g, "-");
 const capture = command === "shots" ? readShotOptions(args) : null;
 const out = capture ? resolve(root, capture.out) : join(root, ".scratch/producer", `${command}-${stamp}`);
 mkdirSync(out, { recursive: true });
-const run = (cmd, argv) => execFileSync(cmd, argv, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 // The build with the speech model, as a deploy builds it: the pinned files are fetched once into their cache
 // outside the repo (scripts/speech-files.mjs), then copied in.

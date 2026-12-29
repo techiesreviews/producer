@@ -26,12 +26,13 @@ const TAB_ASK = {
 };
 
 /**
- * createListening({ media, openTap, newWorker, Recognition, createService, features, stream, onChange, onLevel, onText,
+ * createListening({ media, openTap, newWorker, Recognition, createService, features, stream, modeLocked, onChange, onLevel, onText,
  * onPause, onFail })
  * - media: the browser's mediaDevices (getUserMedia, getDisplayMedia); openTap(getStream, onChunk) of src/audio-tap.mjs;
  *   newWorker() starts the speech model's worker; Recognition is the browser's SpeechRecognition class, which
  *   createService (createBrowserSpeech of src/web-speech.mjs) wraps.
  * - features: { tabSound, webSpeech } of src/browser.mjs; stream() is the way of streaming picked in "I stream with".
+ * - modeLocked() is true once Start fixes the show type.
  * - onChange(view) after every change; onLevel(source, fill) moves a level meter; onText(piece) and onPause(source, at)
  *   are what either engine heard, each labelled with its source; onFail(engine, reason) says an engine failed
  *   ("local" the model, "browser" the service) before the session falls back, so the page can bring the setup back.
@@ -40,7 +41,7 @@ const TAB_ASK = {
  * pickEngine(engine), open() (Open producer screen), pressListen() (Stop or Listen), stop() (the microphone off, and
  * listening with it), end() (End & report). view() is the state to draw; tabView() is the tab button's words.
  */
-export function createListening({ media, openTap, newWorker, Recognition, createService = createBrowserSpeech, features, stream = () => "", onChange = () => {}, onLevel = () => {}, onText = () => {}, onPause = () => {}, onFail = () => {} }) {
+export function createListening({ media, openTap, newWorker, Recognition, createService = createBrowserSpeech, features, stream = () => "", modeLocked = () => false, onChange = () => {}, onLevel = () => {}, onText = () => {}, onPause = () => {}, onFail = () => {} }) {
   // engine: "local" is the speech model on this computer, "browser" the browser's own speech service (opt-in; its
   // sound goes to the browser maker's service). With the service only the host's microphone is heard: the guest's tab
   // is never sent to it, because the guest agreed to being turned into text on this computer.
@@ -103,7 +104,10 @@ export function createListening({ media, openTap, newWorker, Recognition, create
   /** One chunk of a source's sound: its meter moves, and while the model listens the worker gets it. */
   function heard(source, samples, rate) {
     onLevel(source, meterFill(loudness(samples)));
-    if (s.listening && s.engine === "local" && worker) worker.postMessage({ type: "audio", source, samples, rate }, [samples.buffer]);
+    if (s.listening && s.engine === "local" && worker) {
+      const lockedSolo = s.guest === "solo" && modeLocked();
+      worker.postMessage({ type: "audio", source, samples, rate, lockedSolo }, [samples.buffer]);
+    }
   }
 
   async function micOn(press) {
