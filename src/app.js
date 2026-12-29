@@ -659,9 +659,7 @@ function renderChat() {
   for (const m of v.messages) chatRow(m, fresh && !chatRows.has(m.id));
   chatList.hidden = !v.messages.length;
   // Rebuild only when the state changes, so a focused button keeps the keyboard.
-  const link = agent.view().state;
-  let state = null;
-  let key = "";
+  let state, key;
   if (!restream) [state, key] = [[offMark(), "Restream streams only"], "obs"];
   else {
     const said = chatControl(true);
@@ -671,10 +669,10 @@ function renderChat() {
     chatNote.hidden = !chatNote.textContent;
     [state, key] = [[chatRetry, chatNote], "button"];
   }
-  chatState.hidden = !state;
-  if (key !== (chatState.dataset.key ?? "")) {
+  chatState.hidden = false;
+  if (key !== chatState.dataset.key) {
     if (chatState.contains(document.activeElement) || chatRetry.getAttribute("aria-describedby") === "tip") tooltip.hide();
-    chatState.replaceChildren(...(state ?? []));
+    chatState.replaceChildren(...state);
     chatState.dataset.key = key;
   }
   openChip.hidden = !v.messages.length;
