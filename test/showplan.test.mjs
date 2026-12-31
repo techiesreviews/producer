@@ -331,3 +331,11 @@ test("TOOLS-345: questions all in the last part, or in a one-part show, keep the
     assert.deepEqual(findQuestions({ plan: show.plan, query: "w" }).groups.map((g) => g.name), [show.plan.parts[last].name]);
   }
 });
+
+test("after a cancelled request the button names the agent connected now, not the one asked before", () => {
+  const show = createShowPlan();
+  show.askAgent("Claude Code", () => true);
+  assert.equal(show.loadView("waiting", "Claude Code").tip, "Waiting for Claude Code to send the show.");
+  show.agentLink("off");
+  assert.equal(show.loadView("on", "Codex").tip, "Codex");
+});

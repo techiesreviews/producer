@@ -161,6 +161,6 @@ export function createShowPlan({ loadWaitMs = LOAD_WAIT_MS, demo = DEMO_SHOW, re
     },
 
     demoView: () => demoButton({ loaded: demoState.loaded, locked: plan.locked, confirm: demoState.confirm }),
-    loadView: (link, name, solo = false) => loadButton({ agent: link, locked: plan.locked, solo, load: { ...load, name: load.name || name } }),
+    loadView: (link, name, solo = false) => loadButton({ agent: link, locked: plan.locked, solo, load: { ...load, name: load.phase === "asking" ? load.name : name } }),
   };
 }
