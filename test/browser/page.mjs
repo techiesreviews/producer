@@ -1337,7 +1337,19 @@ export async function run({ browser, playwright, base, out }) {
     assert.equal(byHand.tip, "Copy failed. Copy the message below.", "a refused copy: the button says to copy the message below");
     await page.unroute(`${PROMPTER}/api/agent-token`);
     const pagesRetry = context.pages().length;
+    // Holds the next clipboard write until __release().
+    const holdWrite = () => page.evaluate(() => {
+      const real = navigator.clipboard.write.bind(navigator.clipboard);
+      navigator.clipboard.write = (items) => {
+        navigator.clipboard.write = real;
+        return new Promise((done, failed) => { window.__release = () => real(items).then(done, failed); });
+      };
+    });
+    const copyShown = () => page.evaluate(() => ({ box: !document.getElementById("agentMessage").hidden, tip: document.getElementById("connectBtn").dataset.tip }));
+    await holdWrite();
     await page.locator("#connectBtn").click();
+    assert.deepEqual(await copyShown(), { box: false, tip: "Copying…" }, "pressed again after a refused copy: the old failure goes while the new copy is on its way");
+    await page.evaluate(() => window.__release());
     const retried = await copiedNow();
     await page.waitForTimeout(300);
     await page.bringToFront();
@@ -1347,6 +1359,11 @@ export async function run({ browser, playwright, base, out }) {
       { box: false, tip: "Message copied" },
       "a copy pressed again that works: the old message to copy by hand goes and the button says the message was copied",
     );
+    await holdWrite();
+    await page.locator("#connectBtn").click();
+    assert.deepEqual(await copyShown(), { box: false, tip: "Copying…" }, "pressed again after a copy that worked: the old success goes while the new copy is on its way");
+    await page.evaluate(() => window.__release());
+    await page.waitForFunction(() => document.getElementById("connectBtn").dataset.tip === "Message copied");
     await giveUp();
     for (const extra of context.pages().slice(pagesRetry)) await extra.close();
 
