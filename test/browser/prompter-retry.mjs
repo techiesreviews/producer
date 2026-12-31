@@ -41,7 +41,7 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await page.keyboard.press('Enter');
     if (colorScheme === 'light') {
       await connection.hover();
-      await page.waitForFunction(() => document.querySelector('#tip[data-on]')?.textContent === 'Message copied');
+      await page.waitForFunction(() => document.querySelector('#tip[data-on]')?.textContent === 'Copying…'); // the Prompter's answer is still awaited, so nothing is copied yet
     } else await page.locator('#mcpBtn[aria-describedby="tip"]').waitFor();
     for (let i = 0; i < 50 && !failedRequest; i++) await page.waitForTimeout(10); // Intentional bounded poll of the Node-side intercepted-request latch; no page locator observes it.
     assert.ok(failedRequest);
@@ -55,6 +55,8 @@ export async function run({ browser, base, out, widths = [390, 1366] }) {
     await page.waitForFunction(async () => (await navigator.clipboard.readText()).length > 0);
     const original = await page.evaluate(() => navigator.clipboard.readText());
     assert.ok(original.length > 0 && !original.includes(TARGET));
+    await page.waitForFunction(([id, tip]) => document.getElementById(id).dataset.tip === tip, colorScheme === 'dark' ? ['mcpBtn', 'Line copied'] : ['connectBtn', 'Message copied']);
+    assert.equal(await page.locator('#tip').getAttribute('data-on'), null, 'the finished copy does not open a tooltip over Retry');
     await page.evaluate(() => window.__relay.call('get_context'));
     const shot = join(out, `retry-${name}.png`); await page.screenshot({ path: shot, fullPage: true }); screenshots.push(shot);
     const opened = context.waitForEvent('page'); opened.catch(() => {}); // Prevent a transient unhandled rejection during the click; awaiting the original promise below still propagates failure.
