@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { lastServer, relayWith, T0 } from "./fakes.mjs";
 import { pairs } from "./runtime.mjs";
-import { isPairCode, newPairCode, PAIR_CLOSE, PAIR_CODE_MS, PAIR_LIMITS, PAIR_PROTOCOL, pairCodeOf, pairProtocols, readPairProtocols, showPairCode } from "../src/pair-protocol.mjs";
+import { isPairCode, newPairCode, PAIR_CLOSE, PAIR_CODE_MS, PAIR_LIMITS, PAIR_PROTOCOL, pairCodeOf, pairProtocols, readPairProtocols, showPairCode, pairAddress } from "../src/pair-protocol.mjs";
 import { RELAY_CLOSE, TOKEN_MAX_AGE_MS } from "../src/protocol.mjs";
 
 const { default: worker } = await import("../src/worker.mjs");
@@ -187,4 +187,11 @@ test("/api/pair: a typed code gets ten tries a minute; a tablet that comes back 
   assert.equal(env.rooms.length, 10, "the eleventh never reaches a room");
   await ask(env, pairProtocols({ side: "tablet", code: CODE, ticket: "t".repeat(43) }), from);
   assert.equal(env.rooms.length, 11);
+});
+
+test("the address beside the code: the site's own, and none for an address only this computer can reach", () => {
+  const shown = (url) => pairAddress(new URL(url));
+  assert.equal(shown("https://producer.techies.tools/"), "producer.techies.tools");
+  assert.equal(shown("http://192.168.1.20:8787/"), "192.168.1.20:8787", "a tablet on the same network can open this one");
+  for (const url of ["http://localhost:8787/", "http://producer.localhost:8787/", "http://127.0.0.1:42503/", "http://0.0.0.0:8787/", "http://[::1]:8787/"]) assert.equal(shown(url), "", url);
 });

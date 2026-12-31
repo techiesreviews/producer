@@ -45,8 +45,15 @@ const pairSockets = () => {
   } } });
 };
 
-async function openPage(browser, base, site, options, path = "") {
+/** Stands for the deployed site: the browser sees this address, the local server answers. */
+const PUBLIC = "https://preview-producer.techies.tools";
+
+async function openPage(browser, base, site, options, path = "", served = "") {
   const context = await browser.newContext(ownAddress(options));
+  if (served) await context.route(`${base}/**`, async (route) => {
+    const { pathname, search } = new URL(route.request().url());
+    await route.fulfill({ response: await route.fetch({ url: `${served}${pathname}${search}` }) });
+  });
   const page = await context.newPage();
   const lines = new Map();
   const problems = [];
@@ -115,17 +122,22 @@ export async function run({ browser, base, out }) {
       const code = (await computer.locator("#pairCode").textContent()).replace(" ", "");
       assert.match(code, /^[2-9A-Z]{6}$/, `${name}: a six-character code`);
       const at = computer.locator("#pairAt");
-      assert.ok(await at.isVisible(), `${name}: the web address shows next to the code`);
-      assert.equal(await at.textContent(), new URL(base).host, `${name}: it is the address to open on the tablet`);
+      assert.ok(await at.isHidden(), `${name}: a local address, which a tablet cannot reach, does not show`);
       await computer.locator("#pairBtn").scrollIntoViewIfNeeded();
       await shot(computer, "code-on-the-computer");
-      // The same row in a phone-size window, also with the live site's longer address.
-      await computer.setViewportSize({ width: 390, height: 844 });
-      await computer.locator("#pairInfo").scrollIntoViewIfNeeded();
-      await shot(computer, "code-on-a-phone-size");
-      await at.evaluate((el) => { el.textContent = "preview-producer.techies.tools"; });
-      await shot(computer, "code-long-address");
-      await computer.setViewportSize({ width: 1366, height: 900 });
+      // The same page at a public address shows it next to the code, on a computer and in a phone-size window.
+      const live = await openPage(browser, PUBLIC, site, { viewport: { width: 1366, height: 900 }, colorScheme: options.colorScheme }, "", base);
+      await live.page.locator("#pairBtn").click();
+      await words(live.page, "pairBtn", "Waiting for tablet");
+      assert.ok(await live.page.locator("#pairAt").isVisible(), `${name}: the web address shows next to the code`);
+      assert.equal(await live.page.locator("#pairAt").textContent(), new URL(PUBLIC).host, `${name}: it is the address to open on the tablet`);
+      assert.match(await live.page.locator("#pairCode").textContent(), /^[2-9A-Z]{3} [2-9A-Z]{3}$/, `${name}: with its code`);
+      await shot(live.page, "address-on-the-computer");
+      await live.page.setViewportSize({ width: 390, height: 844 });
+      await live.page.locator("#pairInfo").scrollIntoViewIfNeeded();
+      await shot(live.page, "address-on-a-phone-size");
+      assert.deepEqual(live.problems, [], `${name}: no error at the public address`);
+      await live.context.close();
       await tap("secondBtn");
       await tablet.locator("#joinIn").fill("222 222");
       await tap("joinBtn");
