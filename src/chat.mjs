@@ -117,14 +117,15 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     const time = Number.isFinite(instant) ? instant : (m.time ?? "");
     return `${m.author}\n${m.platform ?? ""}\n${time}\n${m.text}`.toLowerCase();
   };
-  function remove(got) {
+  function remove(got, arriving) {
     messages.splice(messages.indexOf(got), 1);
     if (bySource.get(got.key) === got) bySource.delete(got.key);
     const matches = bySignature.get(got.signature);
     matches.delete(got);
     if (!matches.size) bySignature.delete(got.signature);
     simulatedRows.delete(got);
-    zoneless.delete(got.time);
+    // Its time goes with the last message that has it (one just arriving counts).
+    if (got.time !== arriving && zoneless.has(got.time) && !messages.some((m) => m.time === got.time)) zoneless.delete(got.time);
     if (card === got.id) card = null;
   }
   function match(signature, source) {
@@ -150,7 +151,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     // Past the cap the oldest plain message goes (a question always stays), so the newest chat keeps coming.
     if (messages.length >= CHAT_KEPT) {
       const old = messages.findIndex((x) => !x.q);
-      if (old >= 0) remove(messages[old]);
+      if (old >= 0) remove(messages[old], m.time);
     }
     const q = m.question ?? chatIsQuestion(m.text);
     // Kept on the row: a time without a zone gives another signature once the computer's time zone changes.
@@ -314,7 +315,7 @@ export function chatButton({ stream, agent, chat, name, inPanel = false, canRequ
   const noAgent = inPanel ? "Your agent is not connected. The chat comes through your agent." : "Connect your agent first (step 3).";
   const label = "Connect Restream chat";
   if (stream !== "restream") return { state: null, text: label, tip: "", off: "Viewer chat works with Restream streams only." };
-  if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat.`, off: "" };
+  if (chat.phase === "on") return { state: "ok", text: "Restream chat connected ✓", tip: `${chat.name || name} reads your Restream chat. Disconnect chat.`, off: "" };
   if (chat.phase === "waiting") return { state: "busy", text: "Chat · waiting for your live stream", tip: `${chat.name || name}: ${chat.note}. Disconnect chat.`, off: "" };
   if (chat.phase === "asking" && (agent === "on" || agent === "waiting")) return { state: "busy", text: "Connecting chat…", tip: `Waiting for ${chat.name || name} to read your Restream chat.`, off: "" };
   if (chat.phase === "failed") return { state: "error", text: "Chat not connected · try again", tip: chat.reason, off: canRequest ? "" : noAgent };

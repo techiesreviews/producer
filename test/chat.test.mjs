@@ -315,12 +315,12 @@ test("Connect Restream chat: switched off with its reason, then ready, connectin
   assert.deepEqual([ready.text, ready.off, ready.state], ["Connect Restream chat", "", null]);
   assert.match(ready.tip, /its own Restream connection/);
   assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "asking", name }), name }), { state: "busy", text: "Connecting chat…", tip: "Waiting for Claude Code to read your Restream chat.", off: "" });
-  assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name }), { state: "ok", text: "Restream chat connected ✓", tip: "Claude Code reads your Restream chat.", off: "" });
+  assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name }), { state: "ok", text: "Restream chat connected ✓", tip: "Claude Code reads your Restream chat. Disconnect chat.", off: "" });
   const waiting = chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "waiting", name, note: "no live stream yet" }), name });
   assert.deepEqual([waiting.state, waiting.text], ["busy", "Chat · waiting for your live stream"]);
   assert.match(waiting.tip, /no live stream yet/);
   assert.deepEqual(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "failed", reason: "No Restream connection." }), name }), { state: "error", text: "Chat not connected · try again", tip: "No Restream connection.", off: "" });
-  assert.equal(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name: "Codex" }).tip, "Claude Code reads your Restream chat.", "the agent that connected is named");
+  assert.equal(chatButton({ stream: "restream", agent: "on", chat: chat({ phase: "on", name }), name: "Codex" }).tip, "Claude Code reads your Restream chat. Disconnect chat.", "the agent that connected is named");
 });
 
 
@@ -648,3 +648,29 @@ test("a time without a zone still finds its question after the computer's time z
   chat.agentPost({ messages: [question] });
   assert.equal(chat.view().messages.length, 1, "and a repeat does not show twice");
 });
+
+for (const last of ["Other", "Same time"]) {
+  test(`a question keeps its zone-free time when a plain message of that time leaves (pushed out by: ${last})`, (t) => {
+    const zone = process.env.TZ;
+    t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+    process.env.TZ = "Europe/Amsterdam";
+    const time = "2026-12-01T19:20:00";
+    const chat = createChat();
+    chat.ask("Sample agent", () => true);
+    const plain = msg("Hello", { time });
+    const question = msg("How did you start?", { time });
+    // With "Other" the question stays behind; with "Same time" the arriving question is the only one left with that time.
+    chat.agentPost({ messages: last === "Other" ? [plain, question] : [plain] });
+    chat.disconnect();
+    chat.directState("waiting");
+    for (let i = chat.view().messages.length; i < 2000; i++) chat.directMessage(msg(`Other ${i}`, { key: String(i) }));
+    if (last === "Other") chat.directMessage(msg("Other last", { key: "last" }));
+    else chat.directMessage(question);
+    assert.equal(chat.view().messages.some((m) => m.text === "Hello"), false, "the plain message left");
+    chat.setPicks(true);
+    process.env.TZ = "America/New_York";
+    const { session, messages } = chat.aiContext();
+    const given = messages.find((m) => m.text === question.text);
+    assert.deepEqual(chat.agentPost({ chatSession: session, messages: [{ ...given, pick: "Fits the opening" }] }), { result: { shown: 1 } });
+  });
+}
