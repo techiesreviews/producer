@@ -189,8 +189,11 @@ test("/api/pair: a typed code gets ten tries a minute; a tablet that comes back 
   assert.equal(env.rooms.length, 11);
 });
 
-test("the address beside the code: the deployed site's own, and none on a local preview", () => {
+test("the address beside the code: the site's own, and none that only this computer can reach", () => {
   const shown = (url) => pairAddress(new URL(url));
   assert.equal(shown("https://producer.techies.tools/"), "producer.techies.tools");
-  for (const url of ["http://localhost:8787/", "http://127.0.0.1:42503/", "http://[::1]:8787/"]) assert.equal(shown(url), "", url);
+  assert.equal(shown("http://192.168.1.20:8787/"), "192.168.1.20:8787", "a tablet on the same network can open this one");
+  for (const protocol of ["http", "https"]) for (const host of ["localhost", "producer.localhost", "127.0.0.1", "127.0.1.1", "0.0.0.0", "[::1]"]) {
+    assert.equal(shown(`${protocol}://${host}:8787/`), "", `${protocol} ${host}`);
+  }
 });
