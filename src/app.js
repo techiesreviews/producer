@@ -116,6 +116,7 @@ const offMark = () => {
   return mark;
 };
 let copyFailed = false;
+let copying = false; // the newest click's copy is on its way: nothing is on the clipboard yet
 let way = null; // "paste" or "mcp": the way the connection under way was started with
 
 for (const [v, w] of Object.entries(AGENT_WAYS)) {
@@ -170,7 +171,7 @@ function renderAgent({ state, failed, test, passed }) {
     else if (mine && state === "waiting") {
       const tip = copyFailed
         ? (kind === "mcp" ? "Copy failed. Copy the line below." : "Copy failed. Copy the message below.")
-        : (kind === "mcp" ? "Line copied" : "Message copied");
+        : copying ? "Copying…" : (kind === "mcp" ? "Line copied" : "Message copied");
       label(button, "busy", tip, dot("think"), `Waiting for ${name}…`);
     } else if (mine) label(button, null, `${name} is connected in another tab.`, "Use this tab");
     else if (kind === "paste") {
@@ -296,6 +297,7 @@ renderAgent(agent.view());
 // leaves the clipboard, the message box and the tabs alone.
 async function copyWay(kind) {
   way = kind;
+  copying = true;
   const key = agentKey();
   const withPrompter = prompterOn;
   const make = (token, ptoken) => {
@@ -307,8 +309,9 @@ async function copyWay(kind) {
   const tokens = Promise.all([agent.connect(), withPrompter ? prompter.prepare() : null]);
   const copied = await copier.copy(tokens.then(([r, ptoken]) => (r ? make(r.token, ptoken) : null)));
   if (copied === null) return;
+  copying = false;
   // Pressed again after a copy that failed, and this one worked: the old message to copy by hand goes.
-  if (copied && copyFailed) { copyFailed = false; messageBox.hidden = true; renderAgent(agent.view()); }
+  if (copied) { copyFailed = false; messageBox.hidden = true; renderAgent(agent.view()); }
   if (withPrompter) { if (copied) prompter.open(); else prompter.hold(); }
 }
 

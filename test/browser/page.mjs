@@ -804,6 +804,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
     await page.waitForFunction((l) => document.getElementById("mcpBtn").textContent === l, label);
     const token = await lastToken();
     await assertCopied(mcpLine({ agent: agentKey, origin: base, token }), `${name}: ${agent.name}: the copied line is its own, with this page's address and token`);
+    await page.waitForFunction(() => document.getElementById("mcpBtn").dataset.tip !== "Copying…");
     const boxShown = await page.locator("#agentMessage").isVisible();
     if (clipboard) assert.equal(boxShown, false, `${name}: ${agent.name}: the line shows below only when the browser gave no clipboard`);
     let v = await view();
@@ -1279,6 +1280,7 @@ export async function run({ browser, playwright, base, out }) {
     await page.locator("#connectBtn").click();
     await ownToken;
     await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Waiting for Claude Code…");
+    assert.equal(await page.locator("#connectBtn").getAttribute("data-tip"), "Copying…", "while the Prompter's token comes the button does not say the message was copied");
     await giveUp();
     await page.waitForTimeout(1600);
     assert.deepEqual(
@@ -1301,12 +1303,14 @@ export async function run({ browser, playwright, base, out }) {
     await page.evaluate(() => navigator.clipboard.writeText(""));
     await page.locator("#connectBtn").click();
     await page.waitForFunction(() => document.getElementById("connectBtn").textContent === "Waiting for Claude Code…" && !document.getElementById("prompterSw").dataset.tip.startsWith("Getting"));
+    assert.equal(await page.locator("#connectBtn").getAttribute("data-tip"), "Copying…", "a clipboard write that hangs: the button does not say the message was copied");
     opened = context.waitForEvent("page");
     await page.locator("#mcpBtn").click();
     const tab4 = await opened;
     const newest = await copiedNow();
     assert.ok(newest.includes("claude mcp add"), "the other way pressed while an older copy hangs: the newest click's line is copied");
     await page.bringToFront();
+    assert.equal(await page.locator("#mcpBtn").getAttribute("data-tip"), "Line copied", "the newest click's line is copied: its button says so");
     await page.locator("#mcpBtn").focus();
     await page.evaluate(() => window.__failHeldCopy());
     await page.waitForTimeout(300);
