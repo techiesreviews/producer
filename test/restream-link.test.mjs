@@ -237,3 +237,22 @@ test("R2-6: the first socket opening establishes a session; refresh and recovery
   assert.equal(f.link.view().established, false);
   assert.equal(f.jobs.size, 0);
 });
+
+test("a signed-in chat button says that pressing it disconnects, and clears the chat once a session was open", async () => {
+  const f = fixture();
+  const tip = () => restreamButton({ stream: "restream", link: f.link.view() }).tip;
+  await f.link.connect(); await f.callback();
+  assert.equal(f.link.view().phase, "connecting");
+  assert.match(tip(), /^Disconnect\. /, "before the first opening there is no chat to clear");
+  f.sockets.at(-1).emit("open");
+  assert.match(tip(), /^Disconnect and clear chat\. /, "waiting for messages");
+  f.sockets.at(-1).emit("message", { data: event() });
+  assert.equal(f.link.view().phase, "on");
+  assert.match(tip(), /^Disconnect and clear chat\. /, "connected");
+  f.sockets.at(-1).emit("close");
+  assert.equal(f.link.view().phase, "reconnecting");
+  assert.match(tip(), /^Disconnect and clear chat\. /, "reconnecting");
+  const problem = restreamButton({ stream: "restream", link: { phase: "waiting", available: true, established: true, reason: "Check your live stream in Restream." } });
+  assert.equal(problem.tip, "Check your live stream in Restream. Disconnect and clear chat.");
+  await f.link.disconnect();
+});

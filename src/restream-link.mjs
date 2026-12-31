@@ -28,11 +28,12 @@ export function restreamButton({ stream, link }) {
   const off = stream !== "restream" ? "Viewer chat works with Restream streams only. Wave.video does not share its chat with Producer." : "";
   if (off) return { text, off, state: null, tip: off };
   if (link.available === false) return { text: "Restream chat · not available yet", state: null, off: "Restream sign-in is not configured for this address yet.", tip: "" };
-  if (link.phase === "waiting" && link.reason) return { text: "Restream signed in · check live stream", state: "error", tip: link.reason, off: "" };
-  const active = "Chat stays on this computer unless you turn on AI picks.";
+  if (link.phase === "waiting" && link.reason) return { text: "Restream signed in · check live stream", state: "error", tip: `${link.reason} Disconnect and clear chat.`, off: "" };
+  const stays = "Chat stays on this computer unless you turn on AI picks.";
+  const active = `Disconnect and clear chat. ${stays}`;
   const states = {
     signing: ["Signing in to Restream…", "busy", "Cancel sign-in"],
-    connecting: ["Connecting chat…", "busy", active],
+    connecting: ["Connecting chat…", "busy", link.established ? active : `Disconnect. ${stays}`],
     waiting: ["Restream signed in · waiting for messages", "ok", active],
     on: ["Restream chat connected ✓", "ok", active],
     reconnecting: ["Restream chat · reconnecting…", "busy", active],
