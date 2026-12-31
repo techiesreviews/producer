@@ -126,7 +126,7 @@ export async function run({ browser, base, out }) {
       await computer.locator("#pairBtn").scrollIntoViewIfNeeded();
       await shot(computer, "code-on-the-computer");
       // The same page at a public address shows it next to the code, on a computer and in a phone-size window.
-      const live = await openPage(browser, PUBLIC, site, { viewport: { width: 1366, height: 900 }, colorScheme: options.colorScheme }, "", base);
+      const live = await openPage(browser, PUBLIC, pairSite({ ip: `203.0.113.${210 + i}` }), { viewport: { width: 1366, height: 900 }, colorScheme: options.colorScheme }, "", base);
       await live.page.locator("#pairBtn").click();
       await words(live.page, "pairBtn", "Waiting for tablet");
       assert.ok(await live.page.locator("#pairAt").isVisible(), `${name}: the web address shows next to the code`);
