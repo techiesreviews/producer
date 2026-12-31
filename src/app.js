@@ -23,7 +23,7 @@ import { createPrompterLink, PROMPTER_ORIGIN, prompterAsks, prompterSwitchView }
 import { AGENT_TEST_MS, createAgentLink } from "./agent-link.mjs";
 import { createShowPhase, endingAgent, losesOnLeave } from "./showphase.mjs";
 import { createConnectCopy } from "./connect-copy.mjs";
-import { isPairCode, PAIR_SIDE, pairCodeOf, showPairCode } from "./pair-protocol.mjs";
+import { isPairCode, PAIR_SIDE, pairAddress, pairCodeOf, showPairCode } from "./pair-protocol.mjs";
 import { createPairLink } from "./pair-link.mjs";
 import { createTabletSender, pressForTablet, readTabletScreen } from "./tablet-host.mjs";
 import { createTabletScreen } from "./tablet-screen.mjs";
@@ -1864,7 +1864,9 @@ function renderPairing({ state, code }) {
   }[state] ?? [null, null, "Pair a tablet"];
   label(pairBtn, look, tip, ...(look === "busy" ? [dot("think"), text] : [text]));
   $("pairInfo").hidden = state !== "waiting";
-  $("pairAt").textContent = state === "waiting" ? location.host : "";
+  const at = state === "waiting" ? pairAddress(location) : "";
+  $("pairAt").textContent = at;
+  $("pairAt").hidden = !at;
   $("pairCode").textContent = state === "waiting" ? showPairCode(code) : "";
   done("sTablet", state === "on");
   $("secondBtn").hidden = ["opening", "waiting", "on", "away", "lost"].includes(state); // one page is never both screens
