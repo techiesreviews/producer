@@ -114,8 +114,18 @@ export async function run({ browser, base, out }) {
       await words(computer, "pairBtn", "Waiting for tablet");
       const code = (await computer.locator("#pairCode").textContent()).replace(" ", "");
       assert.match(code, /^[2-9A-Z]{6}$/, `${name}: a six-character code`);
+      const at = computer.locator("#pairAt");
+      assert.ok(await at.isVisible(), `${name}: the web address shows next to the code`);
+      assert.equal(await at.textContent(), new URL(base).host, `${name}: it is the address to open on the tablet`);
       await computer.locator("#pairBtn").scrollIntoViewIfNeeded();
       await shot(computer, "code-on-the-computer");
+      // The same row in a phone-size window, also with the live site's longer address.
+      await computer.setViewportSize({ width: 390, height: 844 });
+      await computer.locator("#pairInfo").scrollIntoViewIfNeeded();
+      await shot(computer, "code-on-a-phone-size");
+      await at.evaluate((el) => { el.textContent = "preview-producer.techies.tools"; });
+      await shot(computer, "code-long-address");
+      await computer.setViewportSize({ width: 1366, height: 900 });
       await tap("secondBtn");
       await tablet.locator("#joinIn").fill("222 222");
       await tap("joinBtn");
@@ -128,6 +138,7 @@ export async function run({ browser, base, out }) {
       await words(computer, "pairBtn", "Tablet connected");
       await words(tablet, "padWaitTitle", "Connected");
       assert.ok(await computer.locator("#pairCode").isHidden(), `${name}: the used code goes`);
+      assert.ok(await computer.locator("#pairAt").isHidden(), `${name}: and the address with it`);
       assert.ok(await computer.locator("#secondBtn").isHidden(), `${name}: a paired computer is not a tablet too`);
       assert.equal(await tablet.evaluate(() => document.activeElement.id), "padWaitTitle", `${name}: the focus moves on with the screen`);
       assert.equal(await tablet.evaluate(() => window.__awake), true, `${name}: the tablet's screen stays on`);

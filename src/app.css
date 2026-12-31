@@ -322,6 +322,8 @@ body { min-block-size: 100dvh; display: flex; flex-direction: column; }
 
 /* The tablet screen (TOOLS-173, the mock-up's tablet frames). The code on the computer, the join screen, and the producer
    screen again with everything a finger needs at 48px or more. */
+.pair { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; min-inline-size: 0; }
+.pair__at { font: 500 1rem/1.5 var(--mono); overflow-wrap: anywhere; user-select: all; }
 .pair-code { padding: 0.15rem 0.6rem; border-radius: var(--radius); background: var(--raised); font: 700 1.15rem/1.5 var(--mono); letter-spacing: 0.08em; user-select: all; }
 .setup__second { margin-inline-end: auto; }
 .join { display: grid; justify-items: center; align-content: safe center; padding: 1.5rem max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
