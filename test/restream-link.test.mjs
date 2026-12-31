@@ -256,3 +256,12 @@ test("a signed-in chat button says that pressing it disconnects, and clears the 
   assert.equal(problem.tip, "Check your live stream in Restream. Disconnect and clear chat.");
   await f.link.disconnect();
 });
+
+test("a first connection that drops before it opens promises no clearing: pressing keeps the questions", async () => {
+  const f = fixture();
+  await f.link.connect(); await f.callback();
+  f.sockets.at(-1).emit("close");
+  assert.deepEqual([f.link.view().phase, f.link.view().established], ["reconnecting", false]);
+  assert.match(restreamButton({ stream: "restream", link: f.link.view() }).tip, /^Disconnect\. /);
+  await f.link.disconnect();
+});
