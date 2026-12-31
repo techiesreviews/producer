@@ -60,6 +60,8 @@ export function readChat(args) {
 const CHAT_ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** Computer clocks drift from Restream's: a message this little before Start counts as the start. */
 const CHAT_DRIFT_S = 15;
+/** A time that says its zone, at its end: the same instant wherever the computer is. */
+const CHAT_ZONED = /(Z|GMT|UTC|[+-]\d{2}:?\d{2})$/i;
 
 /**
  * A message's time on the show clock ("1:00"): its own ISO time against the run order's view at `now`, never later than
@@ -93,6 +95,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const bySource = new Map();
   const bySignature = new Map(); // Sets keep arrival order when distinct IDs have the same words and time.
   const simulatedRows = new Set();
+  const zoneless = new Map(); // a time without a zone keeps its first reading, so a new time zone on the computer changes nothing
   let nextId = 1;
   let card = null; // the id of the question on the card
   let pickSeq = 0;
@@ -104,8 +107,13 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   const stopTimer = () => timers.clearTimeout(link.timer);
   const failed = (reason) => { stopTimer(); Object.assign(link, { phase: "failed", reason, note: "" }); };
 
+  const instantOf = (time) => {
+    if (typeof time !== "string" || CHAT_ZONED.test(time)) return Date.parse(time);
+    if (!zoneless.has(time)) zoneless.set(time, Date.parse(time));
+    return zoneless.get(time);
+  };
   const messageKey = (m) => {
-    const instant = Date.parse(m.time);
+    const instant = instantOf(m.time);
     const time = Number.isFinite(instant) ? instant : (m.time ?? "");
     return `${m.author}\n${m.platform ?? ""}\n${time}\n${m.text}`.toLowerCase();
   };
@@ -116,6 +124,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
     matches.delete(got);
     if (!matches.size) bySignature.delete(got.signature);
     simulatedRows.delete(got);
+    zoneless.delete(got.time);
     if (card === got.id) card = null;
   }
   function match(signature, source) {
@@ -237,7 +246,7 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       stopTimer();
       consent = "";
       for (const m of messages) m.pick = "";
-      if (clear) { messages.length = 0; bySource.clear(); bySignature.clear(); simulatedRows.clear(); card = null; }
+      if (clear) { messages.length = 0; bySource.clear(); bySignature.clear(); simulatedRows.clear(); zoneless.clear(); card = null; }
       Object.assign(link, { phase: "off", reason: "", note: "" });
     },
 

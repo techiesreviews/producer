@@ -625,3 +625,26 @@ test("a message without a zone can leave after the computer's time zone changes"
   const { messages } = chat.view();
   assert.deepEqual([messages.length, messages[0].text, messages.at(-1).text], [2000, "Other 0", "Other 1999"]);
 });
+
+test("a time without a zone still finds its question after the computer's time zone changes", (t) => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  process.env.TZ = "Europe/Amsterdam";
+  const chat = createChat();
+  chat.ask("Sample agent", () => true);
+  const question = msg("How did you start?", { time: "2026-12-01T19:20:00" });
+  chat.agentPost({ messages: [question] });
+  chat.disconnect();
+  chat.directState("waiting");
+  chat.setPicks(true);
+  process.env.TZ = "America/New_York";
+  const { session, messages } = chat.aiContext();
+  assert.deepEqual(chat.agentPost({ chatSession: session, messages: [{ ...messages[0], pick: "Fits the opening" }] }), { result: { shown: 1 } });
+  assert.equal(chat.view().pick?.text, question.text, "the agent may pick the question it was given");
+  // The same moment written with its zone is still the same message.
+  chat.directMessage({ ...question, time: "2026-12-01T18:20:00Z", key: "first" });
+  chat.disconnect();
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ messages: [question] });
+  assert.equal(chat.view().messages.length, 1, "and a repeat does not show twice");
+});
