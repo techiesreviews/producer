@@ -112,10 +112,9 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
   function remove(got) {
     messages.splice(messages.indexOf(got), 1);
     if (bySource.get(got.key) === got) bySource.delete(got.key);
-    const signature = messageKey({ author: got.who, platform: got.where, time: got.time, text: got.text });
-    const matches = bySignature.get(signature);
+    const matches = bySignature.get(got.signature);
     matches.delete(got);
-    if (!matches.size) bySignature.delete(signature);
+    if (!matches.size) bySignature.delete(got.signature);
     simulatedRows.delete(got);
     if (card === got.id) card = null;
   }
@@ -145,7 +144,8 @@ export function createChat({ waitMs = CHAT_WAIT_MS, onChange = () => {}, timers 
       if (old >= 0) remove(messages[old]);
     }
     const q = m.question ?? chatIsQuestion(m.text);
-    got = { id: nextId++, key, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q, s: q ? "open" : "", doneAt: "", done: 0, pick: "", picked: 0 };
+    // Kept on the row: a time without a zone gives another signature once the computer's time zone changes.
+    got = { id: nextId++, key, signature, who: m.author, where: m.platform ?? "", text: m.text, time: m.time ?? "", at: typeof stamp === "function" ? stamp(m) : stamp, q, s: q ? "open" : "", doneAt: "", done: 0, pick: "", picked: 0 };
     messages.push(got);
     if (source || simulated) bySource.set(key, got);
     if (simulated) simulatedRows.add(got);
