@@ -732,7 +732,7 @@ async function checkWays(page, name, out, { base, touch, clipboard }) {
   await pick("t3");
   assert.deepEqual(await view(), idle(AGENT_WAYS.t3, null), `${name}: T3 Code, idle: no MCP way`);
   // Layout: everything inside the window, finger-sized on a touch screen, in the two states with the longest labels:
-  // Claude Code and Codex ("Copy connect message" beside "Connect with MCP") and T3 Code (its chip's tag).
+  // Claude Code and Codex ("Copy connect message" beside "Connect with MCP") and T3 Code.
   const fits = async (who) => {
     const { width, scrollWidth, boxes } = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth, boxes: [...document.querySelectorAll("#sAgent button:not([hidden])")].map((b) => b.getBoundingClientRect().toJSON()) }));
     assert.ok(scrollWidth <= width, `${name}: ${who}: no sideways scroll with the agent controls`);

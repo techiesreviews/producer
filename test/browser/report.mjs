@@ -10,6 +10,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { FAINT } from "./a11y.mjs";
 
 // The Worker limits tokens per client address (10 a minute, one IPv6 /64 as one client); a real Cloudflare sets the
 // address itself, and here each browser context gets its own made-up one (its own /64 in the documentation range), so
@@ -289,6 +290,18 @@ export async function run({ browser, base, out }) {
     // A line heard after the save: the file is older than the screen, so Save report offers it again.
     await page.evaluate(() => window.__speech.emit({ type: "text", source: "host", piece: 5, final: true, text: "One more thing.", start: 10, end: 11 }));
     assert.deepEqual([await page.locator("#saveBtn").textContent(), await page.locator("#saveBtn").getAttribute("data-state"), await page.locator("#copyBtn").textContent()], ["Save report", null, "Copy"], `${name}: a newer screen: Save report again`);
+    // A file that cannot be written: the button says so, and its words stay readable while it is held down. Held with
+    // the space bar: that shows the pressed colour a finger sees, where a mouse shows its hover colour instead.
+    await page.evaluate(() => { window.showSaveFilePicker = async () => ({ createWritable: async () => { throw new Error("full"); } }); });
+    await press(page.locator("#saveBtn"));
+    await page.waitForFunction(() => document.querySelector("#saveBtn").textContent === "Not saved · try again");
+    await page.mouse.move(5, 5);
+    await page.locator("#saveBtn").focus();
+    await page.keyboard.down("Space");
+    assert.ok(await page.locator("#saveBtn").evaluate((el) => el.matches(":active")), `${name}: the button is held down`);
+    assert.deepEqual(await page.evaluate(FAINT), [], `${name}: "Not saved · try again" is readable while pressed`);
+    await page.locator("#saveBtn").blur(); // let go elsewhere: no second try
+    await page.keyboard.up("Space");
     ok(`${name}: Copy and Save report write exactly what the screen shows (producer-report-2026-11-09.md)`);
 
     // Nothing of the show in browser storage, then or after the tab closes; a fresh tab starts at setup.
