@@ -1860,7 +1860,8 @@ function renderPairing({ state, code }) {
     ended: ["error", `The tablet disconnected, or nobody used the code in time.`, "Pairing ended · pair again"],
   }[state] ?? [null, null, "Pair a tablet"];
   label(pairBtn, look, tip, ...(look === "busy" ? [dot("think"), text] : [text]));
-  $("pairCode").hidden = state !== "waiting";
+  $("pairInfo").hidden = state !== "waiting";
+  $("pairAt").textContent = state === "waiting" ? location.host : "";
   $("pairCode").textContent = state === "waiting" ? showPairCode(code) : "";
   done("sTablet", state === "on");
   $("secondBtn").hidden = ["opening", "waiting", "on", "away", "lost"].includes(state); // one page is never both screens
