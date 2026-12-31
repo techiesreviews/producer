@@ -608,3 +608,20 @@ test("an author's prefix cannot turn a signature into a direct ID or a demo key"
   chat.discardSimulated();
   assert.deepEqual(chat.view().messages.map((m) => m.at), ["0:05", "0:06", "0:07"]);
 });
+
+test("a message without a zone can leave after the computer's time zone changes", (t) => {
+  const zone = process.env.TZ;
+  t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
+  process.env.TZ = "Europe/Amsterdam";
+  const chat = createChat();
+  chat.ask("Sample agent", () => true);
+  chat.agentPost({ messages: [msg("Hello from the road", { time: "2026-12-01T19:20:00" })] });
+  chat.disconnect();
+  chat.directState("waiting");
+  process.env.TZ = "America/New_York";
+  assert.notEqual(Date.parse("2026-12-01T19:20:00"), Date.parse("2026-12-01T19:20:00+01:00"), "the zone really changed");
+  // The chat keeps 2,000 messages: the last one here pushes the oldest out.
+  for (let i = 0; i < 2000; i++) chat.directMessage(msg(`Other ${i}`, { key: String(i) }));
+  const { messages } = chat.view();
+  assert.deepEqual([messages.length, messages[0].text, messages.at(-1).text], [2000, "Other 0", "Other 1999"]);
+});
