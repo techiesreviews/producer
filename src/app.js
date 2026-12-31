@@ -297,7 +297,10 @@ renderAgent(agent.view());
 // leaves the clipboard, the message box and the tabs alone.
 async function copyWay(kind) {
   way = kind;
+  // What an earlier press said about its copy goes at once: this one is on its way.
   copying = true;
+  copyFailed = false;
+  messageBox.hidden = true;
   const key = agentKey();
   const withPrompter = prompterOn;
   const make = (token, ptoken) => {
@@ -307,11 +310,11 @@ async function copyWay(kind) {
   // The connection starts before this click's copy: letting an expired token go there ends the old connection, and
   // that must not cancel this click's own copy.
   const tokens = Promise.all([agent.connect(), withPrompter ? prompter.prepare() : null]);
+  renderAgent(agent.view());
   const copied = await copier.copy(tokens.then(([r, ptoken]) => (r ? make(r.token, ptoken) : null)));
   if (copied === null) return;
   copying = false;
-  // Pressed again after a copy that failed, and this one worked: the old message to copy by hand goes.
-  if (copied) { copyFailed = false; messageBox.hidden = true; renderAgent(agent.view()); }
+  if (copied) renderAgent(agent.view());
   if (withPrompter) { if (copied) prompter.open(); else prompter.hold(); }
 }
 
