@@ -34,8 +34,10 @@ export const PAIR_LIMITS = { host: 64_000, tablet: 2_000 };
 /** What was typed, as a code: capitals, without spaces or dashes. */
 export const pairCodeOf = (typed) => String(typed ?? "").toUpperCase().replace(/[\s-]/g, "");
 export const isPairCode = (code) => code.length === PAIR_CODE_LENGTH && [...code].every((c) => PAIR_LETTERS.includes(c));
-/** The address to open on the tablet; "" without https: a local preview, which a tablet cannot reach. */
-export const pairAddress = ({ protocol, host }) => (protocol === "https:" ? host : "");
+/** Names and addresses that mean "this computer", so another device cannot open them. */
+const PAIR_HERE = /^(127\..+|0\.0\.0\.0|\[::1?\])$|(^|\.)local(?:host)\.?$/;
+/** The address to open on the tablet; "" when only this computer can reach it (a local preview, with or without https). */
+export const pairAddress = ({ host, hostname }) => (PAIR_HERE.test(hostname) ? "" : host);
 /** "K7M4QX" as it is shown: "K7M 4QX". */
 export const showPairCode = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
