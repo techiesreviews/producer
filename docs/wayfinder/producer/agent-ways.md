@@ -68,4 +68,3 @@ The host. The entry stays in the agent's settings until it is removed (`claude m
 - A connected agent that goes quiet for a minute puts the page back to waiting, so the agents are open again.
 - Test, Disconnect, the eight-hour token and the relay work the same for both ways. A copied line or message holds the same kind of token and is revoked the same way.
 - Without a clipboard the text shows below the buttons, selected, to copy by hand.
-- A tip for quicker answers (a fast model setting, a fresh small chat) is in the Test button's tooltip only.
