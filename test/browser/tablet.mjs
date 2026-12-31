@@ -74,6 +74,20 @@ const words = (page, id, text) => page.waitForFunction(([i, t]) => document.getE
 const SMALL = () => [...document.querySelectorAll("button, input")].filter((el) => el.closest("#pad, #topPad, #join") && el.checkVisibility() && el.getClientRects().length)
   .map((el) => [el.id || el.textContent.trim(), el.getBoundingClientRect()]).filter(([, r]) => r.height < 47.5 || r.width < 47.5).map(([what, r]) => `${what} ${Math.round(r.width)}x${Math.round(r.height)}`);
 
+/** Taps a control with an orange label, and looks at it in that same tap, while it waits for the computer's answer. */
+async function tapOrange(page, selector) {
+  const el = page.locator(selector).first();
+  await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).addEventListener("click", (e) => {
+    const el = e.currentTarget;
+    const label = el.matches(".tb--primary") ? el : el.querySelector(".tb--primary");
+    const faded = [];
+    for (let n = label; n; n = n.parentElement) if (getComputedStyle(n).opacity !== "1") faded.push(n.id || n.className);
+    window.__tapped = { orange: Boolean(label), waits: el.hasAttribute("data-busy"), faded, faint: ${FAINT} };
+  }, { once: true })`);
+  await el.tap();
+  assert.deepEqual(await page.evaluate(() => window.__tapped), { orange: true, waits: true, faded: [], faint: [] }, `${selector}: a tapped orange label stays solid and readable`);
+}
+
 export async function run({ browser, base, out }) {
   const checks = [];
   const screenshots = [];
@@ -108,6 +122,7 @@ export async function run({ browser, base, out }) {
       await words(tablet, "joinBtn", "Code not found");
       await tablet.locator("#joinIn").fill(`${code.slice(0, 3)}-${code.slice(3)}`.toLowerCase());
       assert.deepEqual(await tablet.evaluate(SMALL), [], `${name}: every control on the join screen is 48px or more`);
+      assert.equal(await tablet.locator("#scanBtn").getAttribute("data-tip"), "Comes later", `${name}: Scan code says it is not built yet, in the API key's words`);
       await shot(tablet, "join");
       await tap("joinBtn");
       await words(computer, "pairBtn", "Tablet connected");
@@ -133,7 +148,7 @@ export async function run({ browser, base, out }) {
       await words(tablet, "padMain", "How did you price it?");
       assert.equal(await tablet.evaluate(() => document.activeElement.id), "padTitle", `${name}: the focus goes along to the show`);
       await words(tablet, "padPart", "Start");
-      await tap("padPart");
+      await tapOrange(tablet, "#padPart");
       await words(computer, "runBtn", "Next part");
       await words(tablet, "padPart", "Next part");
       assert.deepEqual(await tablet.locator("#padList .run__name").evaluateAll((all) => all.map((el) => el.firstChild.data)), ["Intro", "Pricing", "Wrap-up"]);
@@ -257,6 +272,7 @@ async function longWords({ browser, base, out, screenshots }) {
     await redraw([{ act: "pick", text: "Who pays?", why: "AI pick", chip: null }]);
     assert.equal(await pad.page.locator("#padAlts .alt").count(), 3);
     assert.equal(await focused(), second, "a row that comes in front does not take the focus");
+    await tapOrange(pad.page, "#padAlts .alt"); // a viewer's question is the row with an orange Use
     await redraw([]);
     assert.equal(await pad.page.evaluate(() => document.activeElement.id), "padAsked", "no rows left: Asked");
     await pad.page.evaluate((text) => window.__pair.got([...window.__pair.lines.keys()].at(-1), "message", text), real);
