@@ -34,9 +34,9 @@ export const PAIR_LIMITS = { host: 64_000, tablet: 2_000 };
 /** What was typed, as a code: capitals, without spaces or dashes. */
 export const pairCodeOf = (typed) => String(typed ?? "").toUpperCase().replace(/[\s-]/g, "");
 export const isPairCode = (code) => code.length === PAIR_CODE_LENGTH && [...code].every((c) => PAIR_LETTERS.includes(c));
-/** "K7M4QX" as it is shown: "K7M 4QX". */
 /** The address to open on the tablet; "" without https: a local preview, which a tablet cannot reach. */
 export const pairAddress = ({ protocol, host }) => (protocol === "https:" ? host : "");
+/** "K7M4QX" as it is shown: "K7M 4QX". */
 export const showPairCode = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 
 export function newPairCode(random = (bytes) => crypto.getRandomValues(bytes)) {
